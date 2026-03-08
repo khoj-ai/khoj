@@ -3,7 +3,7 @@ from copy import deepcopy
 import tiktoken
 from langchain_core.messages.chat import ChatMessage
 
-from khoj.database.models import ChatMessageModel
+from khoj.database.models import ChatMessageModel, Context
 from khoj.processor.conversation import utils
 
 
@@ -237,6 +237,25 @@ class TestConstructChatHistoryForOperator:
             "answer 5",
         ]
         assert chat_history[0].content == [{"type": "text", "text": "question 3"}]
+
+
+class TestGenerateChatmlMessagesWithContext:
+    def test_includes_note_references_from_chat_history(self):
+        # Arrange
+        chat_history = [
+            ChatMessageModel(by="you", message="What did I plan?"),
+            ChatMessageModel(
+                by="khoj", message="A trip.", context=[Context(compiled="Trip to Lisbon", file="plans.org")]
+            ),
+        ]
+
+        # Act
+        messages = utils.generate_chatml_messages_with_context("When?", chat_history=chat_history)
+
+        # Assert
+        prompt = str([message.content for message in messages])
+        assert "# URI: file://plans.org" in prompt
+        assert "## Trip to Lisbon" in prompt
 
 
 def generate_content(count, suffix=""):
