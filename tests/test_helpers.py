@@ -15,7 +15,9 @@ from khoj.processor.tools.online_search import (
     read_webpage_with_olostep,
     scrape_webpage,
 )
+from khoj.routers.helpers import configure_content
 from khoj.utils import helpers
+from khoj.utils.config import SearchType
 
 
 def test_get_from_null_dict():
@@ -239,3 +241,19 @@ def test_parse_searxng_results_skips_result_without_link():
 
     # Assert
     assert [result["title"] for result in results] == ["First", "Second"]
+
+
+def test_configure_content_handles_missing_image_key():
+    files = {"markdown": {"note.md": "# hi"}}
+
+    success = configure_content(user=None, files=files, regenerate=False, t=SearchType.Image)
+
+    assert success is True
+
+
+def test_configure_content_handles_missing_docx_key():
+    files = {"markdown": {"note.md": "# hi"}}
+
+    success = configure_content(user=None, files=files, regenerate=False, t=SearchType.Docx)
+
+    assert success is True
