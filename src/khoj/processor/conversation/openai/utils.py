@@ -663,6 +663,9 @@ def get_structured_output_support(model_name: str, api_base_url: str = None) -> 
             return StructuredOutputSupport.OBJECT
         if host == "api.deepinfra.com":
             return StructuredOutputSupport.OBJECT
+        # DeepSeek API rejects json_schema response format. It only supports json_object.
+        if host == "api.deepseek.com":
+            return StructuredOutputSupport.OBJECT
     return StructuredOutputSupport.TOOL
 
 
