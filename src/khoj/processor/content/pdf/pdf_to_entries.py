@@ -95,14 +95,10 @@ class PdfToEntries(TextToEntries):
         pdf_entry_by_pages = []
         tmpf = None
         try:
-            # Create temp file with .pdf extension
-            # The handle must be closed before the loader opens the path: on
-            # Windows, a delete=True tempfile cannot be reopened while the
-            # writer handle is open (PermissionError / WinError 32).
-            tmpf = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
-            tmpf.write(pdf_file)
-            tmpf.flush()  # Ensure all data is written
-            tmpf.close()
+            # Create temp file with .pdf extension. Close it before loading as Windows can't reopen open files
+            with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmpf:
+                tmpf.write(pdf_file)
+                tmpf.flush()  # Ensure all data is written
 
             # Load the content using PyMuPDFLoader
             loader = PyMuPDFLoader(tmpf.name)
@@ -115,7 +111,6 @@ class PdfToEntries(TextToEntries):
             logger.warning(e, exc_info=True)
         finally:
             if tmpf is not None:
-                # Best-effort cleanup; do not mask the extraction result
                 try:
                     os.unlink(tmpf.name)
                 except OSError:
