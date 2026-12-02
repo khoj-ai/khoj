@@ -365,7 +365,7 @@ async def search_with_specstream(query: str, location: LocationData) -> Tuple[st
                             "title": item["title"],
                             "link": item["url"],
                             "snippet": highlights or item.get("snippet"),
-                            "content": highlights,
+                            "content": None,
                         }
                     )
 
