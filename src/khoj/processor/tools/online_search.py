@@ -350,7 +350,8 @@ async def search_with_specstream(query: str, location: LocationData) -> Tuple[st
                     return query, {}
 
                 response_json = await response.json()
-                sources = response_json.get("sources", [])
+                data = response_json.get("data") or {}
+                sources = data.get("sources") or []
 
                 if is_none_or_empty(sources):
                     logger.error("SpecStream search returned no results")
