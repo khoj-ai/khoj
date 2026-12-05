@@ -46,6 +46,8 @@ FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY")
 SEARXNG_URL = os.getenv("KHOJ_SEARXNG_URL")
 # Exa API credentials
 EXA_API_KEY = os.getenv("EXA_API_KEY")
+# SpecStream API credentials
+SPECSTREAM_API_KEY = os.getenv("SPECSTREAM_API_KEY")
 
 # Whether to automatically read web pages from search results
 AUTO_READ_WEBPAGE = is_env_var_true("KHOJ_AUTO_READ_WEBPAGE")
@@ -111,6 +113,9 @@ async def search_online(
     if GOOGLE_SEARCH_API_KEY and GOOGLE_SEARCH_ENGINE_ID:
         search_engine = "Google"
         search_engines.append((search_engine, search_with_google))
+    if SPECSTREAM_API_KEY:
+        search_engine = "SpecStream"
+        search_engines.append((search_engine, search_with_specstream))
     if SEARXNG_URL:
         search_engine = "Searxng"
         search_engines.append((search_engine, search_with_searxng))
@@ -314,6 +319,61 @@ async def search_with_firecrawl(query: str, location: LocationData) -> Tuple[str
 
         except Exception as e:
             logger.error(f"Error searching with Firecrawl: {str(e)}")
+            return query, {}
+
+
+async def search_with_specstream(query: str, location: LocationData) -> Tuple[str, Dict[str, List[Dict]]]:
+    """
+    Search using SpecStream API.
+
+    Args:
+        query: The search query string
+        location: Location data for geolocation-based search
+
+    Returns:
+        Tuple containing the original query and a dictionary of search results
+    """
+    # Set up API endpoint and headers
+    specstream_api_base = os.getenv("SPECSTREAM_API_URL", "https://api.specstream.ai")
+    specstream_search_api_endpoint = f"{specstream_api_base}/v1/web-search"
+    headers = {"Authorization": f"Bearer {SPECSTREAM_API_KEY}"}
+    params = {"q": query, "num": 10, "passages": "true", "speed": "fast"}
+
+    async with aiohttp.ClientSession() as session:
+        try:
+            async with session.get(
+                specstream_search_api_endpoint, headers=headers, params=params, timeout=WEBPAGE_REQUEST_TIMEOUT
+            ) as response:
+                if response.status != 200:
+                    error_text = await response.text()
+                    logger.error(f"SpecStream search failed: {error_text}")
+                    return query, {}
+
+                response_json = await response.json()
+                data = response_json.get("data") or {}
+                sources = data.get("sources") or []
+
+                if is_none_or_empty(sources):
+                    logger.error("SpecStream search returned no results")
+                    return query, {}
+
+                # Transform SpecStream response to match the expected format
+                organic_results = []
+                for item in sources:
+                    highlights = "\n\n".join(item.get("highlights") or []) or None
+                    organic_results.append(
+                        {
+                            "title": item["title"],
+                            "link": item["url"],
+                            "snippet": highlights or item.get("snippet"),
+                            "content": None,
+                        }
+                    )
+
+                return query, {"organic": organic_results}
+
+        except Exception as e:
+            logger.error(f"Error searching with SpecStream: {str(e)}")
             return query, {}
 
 
