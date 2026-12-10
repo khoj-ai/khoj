@@ -46,6 +46,8 @@ FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY")
 SEARXNG_URL = os.getenv("KHOJ_SEARXNG_URL")
 # Exa API credentials
 EXA_API_KEY = os.getenv("EXA_API_KEY")
+# TinyFish API credentials
+TINYFISH_API_KEY = os.getenv("TINYFISH_API_KEY")
 
 # Whether to automatically read web pages from search results
 AUTO_READ_WEBPAGE = is_env_var_true("KHOJ_AUTO_READ_WEBPAGE")
@@ -105,6 +107,9 @@ async def search_online(
     if EXA_API_KEY:
         search_engine = "Exa"
         search_engines.append((search_engine, search_with_exa))
+    if TINYFISH_API_KEY:
+        search_engine = "TinyFish"
+        search_engines.append((search_engine, search_with_tinyfish))
     if FIRECRAWL_API_KEY:
         search_engine = "Firecrawl"
         search_engines.append((search_engine, search_with_firecrawl))
@@ -248,6 +253,62 @@ async def search_with_exa(query: str, location: LocationData) -> Tuple[str, Dict
 
         except Exception as e:
             logger.error(f"Error searching with Exa: {str(e)}")
+            return query, {}
+
+
+async def search_with_tinyfish(query: str, location: LocationData) -> Tuple[str, Dict[str, List[Dict]]]:
+    """
+    Search using TinyFish API.
+
+    Args:
+        query: The search query string
+        location: Location data for geolocation-based search
+
+    Returns:
+        Tuple containing the original query and a dictionary of search results
+    """
+    # Set up API endpoint and headers
+    tinyfish_search_api_endpoint = os.getenv("TINYFISH_SEARCH_URL", "https://api.search.tinyfish.ai")
+    headers = {"Accept": "application/json", "X-API-Key": TINYFISH_API_KEY}
+
+    # Prepare request parameters
+    params = {"query": query}
+    if location and location.country_code:
+        params["location"] = location.country_code.upper()
+
+    async with aiohttp.ClientSession() as session:
+        try:
+            async with session.get(
+                tinyfish_search_api_endpoint, headers=headers, params=params, timeout=WEBPAGE_REQUEST_TIMEOUT
+            ) as response:
+                if response.status != 200:
+                    error_text = await response.text()
+                    logger.error(f"TinyFish search failed: {error_text}")
+                    return query, {}
+
+                response_json = await response.json()
+                results = response_json.get("results", [])
+
+                if is_none_or_empty(results):
+                    logger.error(f"TinyFish search returned no results for: {query}")
+                    return query, {}
+
+                # Transform TinyFish response to match the expected format
+                organic_results = [
+                    {
+                        "title": item.get("title"),
+                        "link": item["url"],
+                        "snippet": item.get("snippet"),
+                        "content": None,
+                    }
+                    for item in results
+                    if item.get("url")
+                ]
+
+                return query, {"organic": organic_results}
+
+        except Exception as e:
+            logger.error(f"Error searching with TinyFish: {str(e)}")
             return query, {}
 
 
