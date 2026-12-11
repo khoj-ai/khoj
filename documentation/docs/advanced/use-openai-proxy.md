@@ -32,3 +32,19 @@ For specific integrations, see our [Ollama](/advanced/ollama), [LMStudio](/advan
    - **Max prompt size**: `2000` (replace with the max prompt size of your model)
    - **Tokenizer**: *Do not set for OpenAI, mistral, llama3 based models*
 4. Go to [your config](http://localhost:42110/settings) and select the model you just created in the chat model dropdown.
+
+## Example: Vuto
+
+[Vuto](https://vuto.ai) exposes an OpenAI-compatible Chat Completions endpoint (`https://vuto.ai/v2`) with flagship model `vuto-2` (524,288 context window, vision, and tool calling).
+
+1. Create an API key at [vuto.ai/console/keys](https://vuto.ai/console/keys).
+2. Add a new [AI Model API](http://localhost:42110/server/admin/database/aimodelapi/add) entry:
+   - **Name**: `Vuto`
+   - **Api Key**: your `VUTO_API_KEY`
+   - **Api Base Url**: `https://vuto.ai/v2`
+3. Add a new [Chat Model](http://localhost:42110/server/admin/database/chatmodel/add) entry:
+   - **Name**: `vuto-2`
+   - **Model Type**: `Openai`
+   - **Ai Model Api**: `Vuto`
+   - **Max prompt size**: `524288`
+4. Select `vuto-2` in [your Khoj settings](http://localhost:42110/settings).
