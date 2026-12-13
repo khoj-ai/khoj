@@ -133,3 +133,27 @@ def test_trigger_automation(client: TestClient):
     # as that would require a more complex test setup with mocking.
     # A 200 response is sufficient to indicate that the trigger was received.
     assert response.text == "Automation triggered"
+
+
+def test_automation_callback_url_uses_server_config(monkeypatch):
+    """The callback destination comes from server config, not the request Host.
+
+    Regression test for the Host-header SSRF: a spoofed Host at create/edit
+    time was persisted as calling_url and later used as the POST destination.
+    """
+    from khoj.routers.helpers import automation_callback_url
+
+    monkeypatch.setattr(state, "host", "0.0.0.0")
+    monkeypatch.setattr(state, "port", 42110)
+    monkeypatch.setattr(state, "ssl_config", None)
+    assert automation_callback_url() == "http://127.0.0.1:42110/api/chat?client=khoj"
+
+    monkeypatch.setattr(state, "host", "khoj.internal")
+    monkeypatch.setattr(state, "port", 8443)
+    monkeypatch.setattr(state, "ssl_config", {"keyfile": "k", "certfile": "c"})
+    assert automation_callback_url() == "https://khoj.internal:8443/api/chat?client=khoj"
+
+    monkeypatch.setattr(state, "host", None)
+    monkeypatch.setattr(state, "port", None)
+    monkeypatch.setattr(state, "ssl_config", None)
+    assert automation_callback_url() == "http://127.0.0.1:42110/api/chat?client=khoj"
