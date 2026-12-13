@@ -2521,6 +2521,25 @@ def should_notify(original_query: str, executed_query: str, ai_response: str, us
             return True
 
 
+def automation_callback_url() -> str:
+    """Build the automation callback URL from server configuration.
+
+    The stored ``calling_url`` is derived from the create/edit request, so its
+    host comes from the client-supplied ``Host`` header and must never decide
+    where the server sends the scheduled chat request (SSRF via a spoofed
+    Host header). Only the query params are taken from it; the destination is
+    always this server, addressed by its configured bind host/port.
+    """
+    host = state.host
+    if not host or host in ("0.0.0.0", "::"):
+        host = "127.0.0.1"
+    elif ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port = state.port or 42110
+    scheme = "https" if state.ssl_config else "http"
+    return f"{scheme}://{host}:{port}/api/chat?client=khoj"
+
+
 def scheduled_chat(
     query_to_run: str,
     scheduling_request: str,
@@ -2545,9 +2564,10 @@ def scheduled_chat(
                 logger.info(f"Skipping scheduled chat {job_id} as the next run time is in the future.")
                 return
 
-    # Extract relevant params from the original URL
+    # Extract relevant params from the original URL. Its host is
+    # client-controlled (Host header at create/edit time) and is ignored;
+    # see automation_callback_url().
     parsed_url = URL(calling_url) if isinstance(calling_url, str) else calling_url
-    scheme = "http" if not parsed_url.is_secure else "https"
     query_dict = parse_qs(parsed_url.query)
 
     # Pop the stream value from query_dict if it exists
@@ -2570,7 +2590,7 @@ def scheduled_chat(
     json_payload = {key: values[0] for key, values in query_dict.items()}
 
     # Construct the URL to call the chat API with the scheduled query string
-    url = f"{scheme}://{parsed_url.netloc}/api/chat?client=khoj"
+    url = automation_callback_url()
 
     # Construct the Headers for the chat API
     headers = {"User-Agent": "Khoj", "Content-Type": "application/json"}
@@ -2586,9 +2606,13 @@ def scheduled_chat(
     # Call the chat API endpoint with authenticated user token and query
     raw_response = requests.post(url, headers=headers, json=json_payload, allow_redirects=False)
 
-    # Handle redirect manually if necessary
+    # Handle redirect manually if necessary, but only within this server:
+    # following a redirect to another host would reopen the SSRF hole.
     if raw_response.status_code in [301, 302, 308]:
-        redirect_url = raw_response.headers["Location"]
+        redirect_url = urljoin(url, raw_response.headers["Location"])
+        if urlparse(redirect_url).netloc != urlparse(url).netloc:
+            logger.error(f"Refusing automation redirect to external host: {redirect_url}")
+            return None
         logger.info(f"Redirecting to {redirect_url}")
         raw_response = requests.post(redirect_url, headers=headers, json=json_payload)
 
