@@ -148,6 +148,8 @@ async def update_paint_model(
         )
 
     new_config = await ConversationAdapters.aset_user_text_to_image_model(user, int(id))
+    if new_config is None:
+        return {"status": "error", "message": "Model not found"}
 
     update_telemetry_state(
         request=request,
@@ -156,8 +158,5 @@ async def update_paint_model(
         client=client,
         metadata={"paint_model": new_config.setting.model_name},
     )
-
-    if new_config is None:
-        return {"status": "error", "message": "Model not found"}
 
     return {"status": "ok"}
