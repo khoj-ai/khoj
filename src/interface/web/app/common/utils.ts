@@ -10,11 +10,35 @@ export interface LocationData {
     timezone: string;
 }
 
-const locationFetcher = () =>
+// The browser knows its own timezone even when the IP lookup below is
+// blocked (ad blocker, privacy extension, offline self-hosted network).
+// Automations must fall back to it instead of silently scheduling in UTC.
+export const browserTimezone = (): string | undefined => {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+const locationFetcher = (): Promise<LocationData | undefined> =>
     window
         .fetch("https://ipapi.co/json")
         .then((res) => res.json())
-        .catch((err) => console.log(err));
+        .then((data: LocationData) => {
+            // ipapi error responses (rate limit, reserved IP, ...) carry
+            // no timezone; fill it from the browser rather than dropping it.
+            if (!data?.timezone) {
+                const timezone = browserTimezone();
+                return timezone ? { ...data, timezone } : data;
+            }
+            return data;
+        })
+        .catch((err) => {
+            console.log(err);
+            const timezone = browserTimezone();
+            return timezone ? { timezone } : undefined;
+        });
 
 export const toTitleCase = (str: string) =>
     str.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase());
