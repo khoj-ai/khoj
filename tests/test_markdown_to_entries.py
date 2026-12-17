@@ -208,6 +208,31 @@ longer body line 2.1
     )
 
 
+def test_extract_markdown_with_untitled_heading_markers(tmp_path):
+    "Index large markdown entries with heading markers that have no title, like empty or tab separated markers."
+    # Arrange
+    entry = """
+# Heading 1
+body line 1
+##
+body line 2
+####
+#\ttab separated title
+body line 3
+"""
+    data = {
+        f"{tmp_path}": entry,
+    }
+
+    # Act
+    # Extract Entries from specified Markdown files
+    entries = MarkdownToEntries.extract_markdown_entries(markdown_files=data, max_tokens=3)
+
+    # Assert
+    assert len(entries[1]) == 1
+    assert entries[1][0].raw == entry.lstrip("\n")
+
+
 def test_line_number_tracking_in_recursive_split():
     "Ensure line numbers in URIs are correct after recursive splitting by checking against the actual file."
     # Arrange

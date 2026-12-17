@@ -83,9 +83,10 @@ class MarkdownToEntries(TextToEntries):
         ancestry_string = "\n".join([f"{'#' * key} {ancestry[key]}" for key in sorted(ancestry.keys())])
         markdown_content_with_ancestry = f"{ancestry_string}{markdown_content}"
 
-        # If content is small or content has no children headings, save it as a single entry
+        # If content is small or content has no children headings, save it as a single entry.
+        # Child headings are matched with the heading split rule used below.
         if len(TextToEntries.tokenizer(markdown_content_with_ancestry)) <= max_tokens or not re.search(
-            rf"^#{{{len(ancestry) + 1},}}\s", markdown_content, flags=re.MULTILINE
+            rf"^#{{{len(ancestry) + 1},}} .+", markdown_content, flags=re.MULTILINE
         ):
             # Create entry with line number information
             entry_with_line_info = (markdown_content_with_ancestry, markdown_file, start_line)
