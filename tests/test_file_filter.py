@@ -141,3 +141,27 @@ def arrange_content():
     ]
 
     return entries
+
+
+def test_defilter_removes_exclude_file_filter():
+    # Arrange
+    file_filter = FileFilter()
+    q_with_filter = 'head -file:"notes.md" tail'
+
+    # Act
+    defiltered_query = file_filter.defilter(q_with_filter)
+
+    # Assert
+    assert defiltered_query == "head tail"
+
+
+def test_defilter_removes_include_and_exclude_file_filters():
+    # Arrange
+    file_filter = FileFilter()
+    q_with_filter = 'head -file:"file 1.org" file:"/path/to/dir/*.org" tail'
+
+    # Act
+    defiltered_query = file_filter.defilter(q_with_filter)
+
+    # Assert
+    assert defiltered_query == "head tail"
