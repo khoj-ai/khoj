@@ -2125,6 +2125,8 @@ class EntryAdapters:
                 else:
                     # Convert the glob term to a regex pattern
                     regex_term = re.escape(term).replace(r"\*", ".*").replace(r"\?", ".")
+                    # Match the whole file name or path, not a substring of another file path
+                    regex_term = rf"(^|[/\\]){regex_term}$"
                     # Include any files that match the regex term
                     q_file_filter_terms |= Q(file_path__regex=regex_term)
 
