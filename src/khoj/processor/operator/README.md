@@ -21,9 +21,9 @@ Give Khoj its own computer to operate in a transparent, controlled manner. Accom
     - Uncomment `KHOJ_OPERATOR_ENABLED=True` to enable the operator tool
     - Uncomment `- /var/run/docker.sock:/var/run/docker.sock` to mount docker socket to allow khoj to operate its computer container.
 
-3. Start Khoj services
+3. Start Khoj services along with its computer
     ```shell
-    docker compose up
+    docker compose --profile computer up
     ```
 
 4. Access the web app at http://localhost:42110

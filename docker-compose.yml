@@ -27,14 +27,17 @@ services:
       - SEARXNG_BASE_URL=http://localhost:8080/
   # Creates Computer for Khoj to use.
   # Set KHOJ_OPERATOR_ENABLED=True in the server service environment variable to enable.
+  # Start it with `docker compose --profile computer up`.
   computer:
     container_name: khoj-computer
     image: ghcr.io/khoj-ai/khoj-computer:latest
     # build:
     #   context: .
     #   dockerfile: computer.Dockerfile
+    profiles:
+      - computer
     ports:
-      - "5900:5900"
+      - "127.0.0.1:5900:5900"
     volumes:
       - khoj_computer:/home/operator
   server:
