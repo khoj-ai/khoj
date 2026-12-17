@@ -26,6 +26,9 @@ on:
       - .pre-commit-config.yml
       - .github/workflows/test.yml
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Run Tests
