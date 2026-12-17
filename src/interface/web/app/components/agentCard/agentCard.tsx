@@ -114,7 +114,7 @@ export interface AgentData {
 }
 
 async function openChat(slug: string, userData: UserProfile | null) {
-    const unauthenticatedRedirectUrl = `/login?next=/agents?agent=${slug}`;
+    const unauthenticatedRedirectUrl = `/login?next=/agents?agent=${encodeURIComponent(slug)}`;
     if (!userData) {
         window.location.href = unauthenticatedRedirectUrl;
         return;
@@ -241,7 +241,7 @@ export function AgentCard(props: AgentCardProps) {
         window.history.pushState(
             {},
             `Khoj AI - Agent ${props.data.slug}`,
-            `/agents?agent=${props.data.slug}`,
+            `/agents?agent=${encodeURIComponent(props.data.slug)}`,
         );
     }
 
@@ -384,7 +384,7 @@ export function AgentCard(props: AgentCardProps) {
                                                         description="Share a link to this agent with others. They'll be able to chat with it, and ask questions to all of its knowledge base."
                                                         buttonVariant={"ghost" as const}
                                                         includeIcon={true}
-                                                        url={`${window.location.origin}/agents?agent=${props.data.slug}`}
+                                                        url={`${window.location.origin}/agents?agent=${encodeURIComponent(props.data.slug)}`}
                                                     />
                                                 )}
                                             {props.data.creator === userData?.username && (
@@ -392,10 +392,17 @@ export function AgentCard(props: AgentCardProps) {
                                                     className="items-center justify-start"
                                                     variant={"destructive"}
                                                     onClick={() => {
-                                                        fetch(`/api/agents/${props.data.slug}`, {
-                                                            method: "DELETE",
-                                                        }).then(() => {
-                                                            props.setAgentChangeTriggered(true);
+                                                        fetch(
+                                                            `/api/agents/${encodeURIComponent(props.data.slug)}`,
+                                                            {
+                                                                method: "DELETE",
+                                                            },
+                                                        ).then((response) => {
+                                                            if (response.ok) {
+                                                                props.setAgentChangeTriggered(true);
+                                                            } else {
+                                                                alert("Failed to delete agent");
+                                                            }
                                                         });
                                                     }}
                                                 >
