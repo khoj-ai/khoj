@@ -1,5 +1,7 @@
+import io
 import logging
 import tempfile
+import zipfile
 from typing import Dict, List, Tuple
 
 from langchain_community.document_loaders import Docx2txtLoader
@@ -11,6 +13,9 @@ from khoj.utils.helpers import timer
 from khoj.utils.rawconfig import Entry
 
 logger = logging.getLogger(__name__)
+
+# Max total uncompressed size of DOCX archive entries to extract text from
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 
 
 class DocxToEntries(TextToEntries):
@@ -93,6 +98,15 @@ class DocxToEntries(TextToEntries):
         """Extract text from specified DOCX file"""
         try:
             docx_entry_by_pages = []
+            # Check size before extraction. Zip reads are capped at the declared uncompressed size of each entry
+            with zipfile.ZipFile(io.BytesIO(docx_file)) as docx_zip:
+                uncompressed_size = sum(entry.file_size for entry in docx_zip.infolist())
+            if uncompressed_size > MAX_DOCX_UNCOMPRESSED_BYTES:
+                logger.warning(
+                    f"Skip DOCX with uncompressed size {uncompressed_size} > {MAX_DOCX_UNCOMPRESSED_BYTES} bytes"
+                )
+                return []
+
             # Create temp file with .docx extension that gets auto-deleted
             with tempfile.NamedTemporaryFile(suffix=".docx", delete=True) as tmp:
                 tmp.write(docx_file)
