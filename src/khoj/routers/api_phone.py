@@ -81,6 +81,5 @@ async def verify_mobile_otp(
     if not verify_otp(user, code):
         raise HTTPException(status_code=400, detail="Invalid OTP")
 
-    user.verified_phone_number = True
-    await user.asave()
+    await adapters.averify_user_phone_number(user)
     return {"status": "ok"}

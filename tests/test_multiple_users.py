@@ -3,7 +3,13 @@ from urllib.parse import quote
 
 import pytest
 
-from khoj.database.models import KhojApiUser, KhojUser
+from khoj.database.adapters import (
+    aget_or_create_user_by_phone_number,
+    aget_user_by_phone_number,
+    aset_user_phone_number,
+    averify_user_phone_number,
+)
+from khoj.database.models import Conversation, KhojApiUser, KhojUser
 from khoj.processor.content.org_mode.org_to_entries import OrgToEntries
 from khoj.search_type import text_search
 
@@ -76,6 +82,31 @@ def test_different_user_data_not_accessed(client, sample_org_data, default_user:
     assert response.status_code == 403
     # assert actual response has no data as the default_user is different from the user making the query (anonymous)
     assert len(response.json()) == 1 and response.json()["detail"] == "Forbidden"
+
+
+# ----------------------------------------------------------------------------------------------------
+@pytest.mark.anyio
+@pytest.mark.django_db(transaction=True)
+async def test_phone_number_bound_to_user_only_after_otp_verification(default_user: KhojUser):
+    # Arrange
+    phone_number = "+15555550100"
+    phone_user, _ = await aget_or_create_user_by_phone_number(phone_number)
+    conversation = await Conversation.objects.acreate(user=phone_user)
+
+    # Act
+    await aset_user_phone_number(default_user, phone_number)
+
+    # Assert phone-only user keeps their account and number until OTP is verified
+    assert await aget_user_by_phone_number(phone_number) == phone_user
+    assert await Conversation.objects.filter(id=conversation.id, user=phone_user).aexists()
+
+    # Act
+    await averify_user_phone_number(default_user)
+
+    # Assert phone-only account is merged into the verified user
+    assert await aget_user_by_phone_number(phone_number) == default_user
+    assert not await KhojUser.objects.filter(id=phone_user.id).aexists()
+    assert await Conversation.objects.filter(id=conversation.id, user=default_user).aexists()
 
 
 def get_sample_files_data():

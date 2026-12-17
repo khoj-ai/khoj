@@ -201,19 +201,29 @@ async def aset_user_phone_number(user: KhojUser, phone_number: str) -> KhojUser:
     phone_number = phone_number.strip()
     if not phone_number.startswith("+"):
         phone_number = f"+{phone_number}"
-    existing_user_with_phone_number = await aget_user_by_phone_number(phone_number)
-    if existing_user_with_phone_number and existing_user_with_phone_number.id != user.id:
-        if is_none_or_empty(existing_user_with_phone_number.email):
-            # Transfer conversation history to the new user. If they don't have an associated email, they are effectively a new user
-            async for conversation in Conversation.objects.filter(user=existing_user_with_phone_number).aiterator():
-                conversation.user = user
-                await conversation.asave()
+    if (
+        await KhojUser.objects.filter(phone_number=phone_number, verified_phone_number=True)
+        .exclude(id=user.id)
+        .aexists()
+    ):
+        raise HTTPException(status_code=400, detail="Phone number already exists")
 
-            await existing_user_with_phone_number.adelete()
-        else:
-            raise HTTPException(status_code=400, detail="Phone number already exists")
-
+    # Store number as unverified. It is only bound to the user after OTP verification
     user.phone_number = phone_number
+    user.verified_phone_number = False
+    await user.asave()
+    return user
+
+
+@arequire_valid_user
+async def averify_user_phone_number(user: KhojUser) -> KhojUser:
+    """Bind the user's OTP verified phone number to them, merging any phone-only account with that number"""
+    phone_only_users = KhojUser.objects.filter(phone_number=user.phone_number, email="").exclude(id=user.id)
+    # Transfer conversation history from phone-only accounts. They have no other identity to preserve
+    await Conversation.objects.filter(user__in=phone_only_users).aupdate(user=user)
+    await phone_only_users.adelete()
+
+    user.verified_phone_number = True
     await user.asave()
     return user
 
@@ -229,7 +239,7 @@ async def aremove_phone_number(user: KhojUser) -> KhojUser:
 async def acreate_user_by_phone_number(phone_number: str) -> KhojUser:
     if is_none_or_empty(phone_number):
         return None
-    user, _ = await KhojUser.objects.filter(phone_number=phone_number).aupdate_or_create(
+    user, _ = await KhojUser.objects.filter(phone_number=phone_number, email="").aupdate_or_create(
         defaults={"username": phone_number, "phone_number": phone_number}
     )
     await user.asave()
@@ -470,20 +480,13 @@ async def get_user_by_token(token: dict) -> KhojUser:
 async def aget_user_by_phone_number(phone_number: str) -> KhojUser:
     if is_none_or_empty(phone_number):
         return None
-    matched_user = await KhojUser.objects.filter(phone_number=phone_number).prefetch_related("subscription").afirst()
-
-    if not matched_user:
-        return None
-
-    # If the user with this phone number does not have an email account with Khoj, return the user
-    if is_none_or_empty(matched_user.email):
-        return matched_user
-
-    # If the user has an email account with Khoj and a verified number, return the user
-    if matched_user.verified_phone_number:
-        return matched_user
-
-    return None
+    # Match phone-only users or users who verified this number via OTP. Ignore users with a pending number
+    return (
+        await KhojUser.objects.filter(phone_number=phone_number)
+        .filter(Q(email="") | Q(verified_phone_number=True))
+        .prefetch_related("subscription")
+        .afirst()
+    )
 
 
 async def retrieve_user(session_id: str) -> KhojUser:
