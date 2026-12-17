@@ -276,3 +276,22 @@ def create_file(tmp_path: Path, entry=None, filename="test.md"):
 def clean(text):
     "Normalize spaces in text for easier comparison."
     return re.sub(r"\s+", " ", text)
+
+
+def test_identical_markdown_sections_keep_their_own_file_attribution():
+    "Identical sections in different files must not be attributed to the last file seen."
+    # Arrange
+    section = "# Notes\nsame boilerplate\n"
+    data = {
+        "/notes/first.md": section,
+        "/notes/second.md": section,
+    }
+
+    # Act
+    _, entries = MarkdownToEntries.extract_markdown_entries(markdown_files=data)
+
+    # Assert
+    assert [entry.file for entry in entries] == ["/notes/first.md", "/notes/second.md"]
+    assert entries[0].uri == "file:///notes/first.md#line=1"
+    assert entries[1].uri == "file:///notes/second.md#line=1"
+    assert entries[0].compiled.startswith("# /notes/first.md")
