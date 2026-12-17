@@ -704,7 +704,8 @@ export default function Search() {
 
     const fetchSpecificFile = async (fileName: string) => {
         try {
-            const response = await fetch(`/api/content/file?file_name=${fileName}`);
+            const url = `/api/content/file?file_name=${encodeURIComponent(fileName)}`;
+            const response = await fetch(url);
             if (!response.ok) throw new Error("Failed to fetch file");
 
             const file = await response.json();
@@ -747,9 +748,8 @@ export default function Search() {
     const handleDelete = async (fileName: string) => {
         setIsDeleting(true);
         try {
-            const response = await fetch(`/api/content/file?filename=${fileName}`, {
-                method: "DELETE",
-            });
+            const url = `/api/content/file?filename=${encodeURIComponent(fileName)}`;
+            const response = await fetch(url, { method: "DELETE" });
             if (!response.ok) throw new Error("Failed to delete file");
             toast({
                 title: "File deleted",
