@@ -1,8 +1,16 @@
+import json
+import os
+import socketserver
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
 import pytest
 from apscheduler.schedulers.background import BackgroundScheduler
 from django_apscheduler.jobstores import DjangoJobStore
 from fastapi.testclient import TestClient
 
+from khoj.routers.helpers import schedule_automation
 from khoj.utils import state
 from tests.helpers import AiModelApiFactory, ChatModelFactory, get_chat_api_key
 
@@ -133,3 +141,59 @@ def test_trigger_automation(client: TestClient):
     # as that would require a more complex test setup with mocking.
     # A 200 response is sufficient to indicate that the trigger was received.
     assert response.text == "Automation triggered"
+
+
+class RecordingChatHandler(BaseHTTPRequestHandler):
+    requests: list = []
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        RecordingChatHandler.requests.append((self.path, self.headers.get("Authorization"), json.loads(body)))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        # Empty response skips the notify decision, which needs a chat model
+        self.wfile.write(json.dumps({"response": ""}).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("bind", ["tcp", "unix_socket"])
+def test_scheduled_chat_calls_configured_server_address(bind, default_user, monkeypatch):
+    """Scheduled automation chat should call the server address from its config."""
+    # Arrange: start a chat API server bound like the khoj server config
+    if bind == "tcp":
+        server = HTTPServer(("127.0.0.1", 0), RecordingChatHandler)
+        monkeypatch.setattr(state, "host", "0.0.0.0")
+        monkeypatch.setattr(state, "port", server.server_port)
+        monkeypatch.setattr(state, "socket", None)
+    else:
+        socket_path = os.path.join(tempfile.mkdtemp(), "khoj.sock")
+        server = socketserver.UnixStreamServer(socket_path, RecordingChatHandler)
+        monkeypatch.setattr(state, "socket", socket_path)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(state, "anonymous_mode", False)
+    RecordingChatHandler.requests = []
+
+    # Automation created via a different host than the server address
+    calling_url = "http://other-host.invalid:6666/api/automation?q=remind%20me&city=Paris"
+    job = schedule_automation(
+        "/automated_task say hi", "Hi", "0 0 1 1 *", "UTC", "remind me", default_user, calling_url, None
+    )
+
+    # Act: run the saved automation job like the scheduler does
+    try:
+        saved_job = state.scheduler.get_job(job.id)
+        saved_job.func(*saved_job.args, **saved_job.kwargs)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # Assert
+    assert len(RecordingChatHandler.requests) == 1
+    path, authorization, payload = RecordingChatHandler.requests[0]
+    assert path == "/api/chat?client=khoj"
+    assert authorization.startswith("Bearer ")
+    assert payload == {"q": "/automated_task say hi", "city": "Paris"}

@@ -25,9 +25,9 @@ from typing import (
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlparse
 
 import cron_descriptor
+import httpx
 import pyjson5
 import pytz
-import requests
 from apscheduler.job import Job
 from apscheduler.triggers.cron import CronTrigger
 from asgiref.sync import sync_to_async
@@ -2521,6 +2521,23 @@ def should_notify(original_query: str, executed_query: str, ai_response: str, us
             return True
 
 
+def internal_api_client() -> httpx.Client:
+    """
+    Get client for the server to call its own API.
+    Server address is derived from the server config.
+    """
+    if state.socket:
+        return httpx.Client(
+            transport=httpx.HTTPTransport(uds=str(state.socket)), base_url="http://localhost", timeout=None
+        )
+
+    # Call server bound to all interfaces via loopback
+    host = "127.0.0.1" if state.host in ("0.0.0.0", "::") else state.host
+    scheme = "https" if state.ssl_config else "http"
+    # Server TLS cert is usually not issued for its bind address, e.g loopback. So skip verifying it.
+    return httpx.Client(base_url=httpx.URL(scheme=scheme, host=host, port=state.port), verify=False, timeout=None)
+
+
 def scheduled_chat(
     query_to_run: str,
     scheduling_request: str,
@@ -2547,7 +2564,6 @@ def scheduled_chat(
 
     # Extract relevant params from the original URL
     parsed_url = URL(calling_url) if isinstance(calling_url, str) else calling_url
-    scheme = "http" if not parsed_url.is_secure else "https"
     query_dict = parse_qs(parsed_url.query)
 
     # Pop the stream value from query_dict if it exists
@@ -2569,9 +2585,6 @@ def scheduled_chat(
     # Restructure the original query_dict into a valid JSON payload for the chat API
     json_payload = {key: values[0] for key, values in query_dict.items()}
 
-    # Construct the URL to call the chat API with the scheduled query string
-    url = f"{scheme}://{parsed_url.netloc}/api/chat?client=khoj"
-
     # Construct the Headers for the chat API
     headers = {"User-Agent": "Khoj", "Content-Type": "application/json"}
     if not state.anonymous_mode:
@@ -2584,13 +2597,8 @@ def scheduled_chat(
         headers["Authorization"] = f"Bearer {token}"
 
     # Call the chat API endpoint with authenticated user token and query
-    raw_response = requests.post(url, headers=headers, json=json_payload, allow_redirects=False)
-
-    # Handle redirect manually if necessary
-    if raw_response.status_code in [301, 302, 308]:
-        redirect_url = raw_response.headers["Location"]
-        logger.info(f"Redirecting to {redirect_url}")
-        raw_response = requests.post(redirect_url, headers=headers, json=json_payload)
+    with internal_api_client() as client:
+        raw_response = client.post("/api/chat?client=khoj", headers=headers, json=json_payload)
 
     # Stop if the chat API call was not successful
     if raw_response.status_code != 200:
