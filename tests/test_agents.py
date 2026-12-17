@@ -9,7 +9,7 @@ from khoj.database.adapters import AgentAdapters, ConversationAdapters
 from khoj.database.models import Agent, ChatModel, Conversation, Entry, FileObject, KhojUser
 from khoj.routers.helpers import execute_search
 from khoj.utils.helpers import get_absolute_path
-from tests.helpers import ChatModelFactory, ConversationFactory, SearchModelFactory
+from tests.helpers import ChatModelFactory, ConversationFactory
 
 
 def test_create_default_agent(default_user: KhojUser):
@@ -531,7 +531,6 @@ def test_chat_uses_default_agent_if_conversation_agent_inaccessible(
     chat_client_no_background, default_user, default_user2
 ):
     # Arrange: conversation of default_user2 referencing a private agent of another user
-    SearchModelFactory()  # Used to search user memories during chat
     default_agent = AgentAdapters.create_default_agent()
     private_agent = Agent.objects.create(
         name="Private Agent",

@@ -5,8 +5,8 @@ import os
 
 import pytest
 
-from khoj.database.adapters import EntryAdapters
-from khoj.database.models import Entry, GithubConfig, KhojUser
+from khoj.database.adapters import EntryAdapters, aget_default_search_model
+from khoj.database.models import Entry, GithubConfig, KhojUser, SearchModelConfig
 from khoj.processor.content.github.github_to_entries import GithubToEntries
 from khoj.processor.content.org_mode.org_to_entries import OrgToEntries
 from khoj.processor.content.text_to_entries import TextToEntries
@@ -401,6 +401,20 @@ def test_text_search_setup_github(search_config, default_user: KhojUser):
     # Assert
     embeddings = Entry.objects.filter(user=default_user, file_type="github").count()
     assert embeddings > 1
+
+
+@pytest.mark.anyio
+@pytest.mark.django_db(transaction=True)
+async def test_aget_default_search_model_creates_model_if_none_configured():
+    # Arrange
+    await SearchModelConfig.objects.all().adelete()
+
+    # Act
+    search_model = await aget_default_search_model()
+
+    # Assert
+    assert search_model is not None
+    assert await SearchModelConfig.objects.acount() == 1
 
 
 def verify_embeddings(expected_count, user):
