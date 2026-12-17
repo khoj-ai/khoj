@@ -1497,7 +1497,7 @@ async def execute_search(
     start_time = time.time()
 
     # Ensure the agent, if present, is accessible by the user
-    if user and agent and not await AgentAdapters.ais_agent_accessible(agent, user):
+    if user and agent and not AgentAdapters.is_agent_accessible(agent, user):
         logger.error(f"Agent {agent.slug} is not accessible by user {user}")
         return results
 

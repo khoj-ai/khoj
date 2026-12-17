@@ -957,6 +957,11 @@ async def event_generator(
     async for event in send_event(ChatEvent.METADATA, {"conversationId": conversation_id, "turnId": turn_id}):
         yield event
 
+    # Fallback to default agent if user cannot access the conversation agent
+    if conversation.agent and not AgentAdapters.is_agent_accessible(conversation.agent, user):
+        logger.warning(f"Agent {conversation.agent.slug} is not accessible by user {user}. Using default agent.")
+        conversation.agent = None
+
     agent: Agent | None = None
     default_agent = await AgentAdapters.aget_default_agent()
     if conversation.agent and conversation.agent != default_agent:

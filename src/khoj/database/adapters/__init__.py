@@ -760,16 +760,11 @@ class AgentAdapters:
         return await sync_to_async(list)(agents)
 
     @staticmethod
-    async def ais_agent_accessible(agent: Agent, user: KhojUser) -> bool:
-        agent = await Agent.objects.select_related("creator").aget(pk=agent.pk)
-
-        if agent.privacy_level == Agent.PrivacyLevel.PUBLIC:
-            return True
-        if agent.creator == user:
-            return True
-        if agent.privacy_level == Agent.PrivacyLevel.PROTECTED:
-            return True
-        return False
+    def is_agent_accessible(agent: Agent, user: KhojUser) -> bool:
+        return (
+            agent.privacy_level in [Agent.PrivacyLevel.PUBLIC, Agent.PrivacyLevel.PROTECTED]
+            or agent.creator_id == user.id
+        )
 
     @staticmethod
     async def aget_conversation_agent_by_id(agent_id: int):
@@ -1563,13 +1558,14 @@ class ConversationAdapters:
         scrubbed_title = public_conversation.title if public_conversation.title else public_conversation.slug
         if scrubbed_title:
             scrubbed_title = scrubbed_title.replace("-", " ")
+        agent = public_conversation.agent
         return Conversation.objects.create(
             user=user,
             conversation_log=public_conversation.conversation_log,
             client=client_app,
             slug=scrubbed_title,
             title=public_conversation.title,
-            agent=public_conversation.agent,
+            agent=agent if agent and AgentAdapters.is_agent_accessible(agent, user) else None,
         )
 
     @staticmethod

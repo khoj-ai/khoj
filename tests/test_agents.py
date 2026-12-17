@@ -5,11 +5,11 @@ from collections import Counter
 import pytest
 from asgiref.sync import sync_to_async
 
-from khoj.database.adapters import AgentAdapters
-from khoj.database.models import Agent, ChatModel, Entry, FileObject, KhojUser
+from khoj.database.adapters import AgentAdapters, ConversationAdapters
+from khoj.database.models import Agent, ChatModel, Conversation, Entry, FileObject, KhojUser
 from khoj.routers.helpers import execute_search
 from khoj.utils.helpers import get_absolute_path
-from tests.helpers import ChatModelFactory
+from tests.helpers import ChatModelFactory, ConversationFactory, SearchModelFactory
 
 
 def test_create_default_agent(default_user: KhojUser):
@@ -493,3 +493,60 @@ async def test_concurrent_agent_updates_atomicity(
         assert "database" in str(e).lower() or "integrity" in str(e).lower(), (
             f"Expected database/integrity error with concurrent updates, got: {e}"
         )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "privacy_level, created_by_forker, keeps_agent",
+    [
+        (Agent.PrivacyLevel.PRIVATE, False, False),
+        (Agent.PrivacyLevel.PROTECTED, False, True),
+        (Agent.PrivacyLevel.PRIVATE, True, True),
+    ],
+)
+def test_fork_shared_conversation_keeps_agent_only_if_accessible(
+    privacy_level, created_by_forker, keeps_agent, chat_client_no_background, default_user, default_user2
+):
+    # Arrange: share a conversation with an agent
+    creator = default_user2 if created_by_forker else default_user
+    agent = Agent.objects.create(
+        name="Shared Agent", creator=creator, privacy_level=privacy_level, chat_model=ChatModelFactory()
+    )
+    conversation = ConversationFactory(user=default_user, agent=agent)
+    public_conversation = ConversationAdapters.make_public_conversation_copy(conversation)
+
+    # Act: fork the shared conversation as default_user2
+    response = chat_client_no_background.post(
+        "/api/chat/share/fork", params={"public_conversation_slug": public_conversation.slug}
+    )
+
+    # Assert
+    assert response.status_code == 200
+    forked_conversation = Conversation.objects.get(id=response.json()["conversation_id"])
+    assert forked_conversation.agent == (agent if keeps_agent else None)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_chat_uses_default_agent_if_conversation_agent_inaccessible(
+    chat_client_no_background, default_user, default_user2
+):
+    # Arrange: conversation of default_user2 referencing a private agent of another user
+    SearchModelFactory()  # Used to search user memories during chat
+    default_agent = AgentAdapters.create_default_agent()
+    private_agent = Agent.objects.create(
+        name="Private Agent",
+        creator=default_user,
+        privacy_level=Agent.PrivacyLevel.PRIVATE,
+        chat_model=ChatModelFactory(),
+    )
+    conversation = ConversationFactory(user=default_user2, agent=private_agent)
+
+    # Act
+    response = chat_client_no_background.post(
+        "/api/chat", json={"q": "/general Hi", "conversation_id": str(conversation.id)}
+    )
+
+    # Assert
+    assert response.status_code == 200
+    conversation.refresh_from_db()
+    assert conversation.agent == default_agent
