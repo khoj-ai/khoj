@@ -614,6 +614,14 @@ export function getLinkToEntry(sourceFiles: TFile[], chosenFile: string, chosenE
     }
 }
 
+export function isWebUrl(url: string): boolean {
+    try {
+        return ["http:", "https:"].includes(new URL(url).protocol);
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Calculate estimated vault sync metrics (used and total bytes).
  * This is a client-side estimation based on the configured sync file types and folders.

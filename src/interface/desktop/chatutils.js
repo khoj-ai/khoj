@@ -62,21 +62,32 @@ function generateReference(referenceJson, index) {
     return referenceButton;
 }
 
+function isWebUrl(url) {
+    try {
+        return ["http:", "https:"].includes(new URL(url).protocol);
+    } catch {
+        return false;
+    }
+}
+
 function generateOnlineReference(reference, index) {
 
     // Generate HTML for Chat Reference
     let title = reference.title || reference.link;
     let link = reference.link;
-    let snippet = reference.snippet;
-    let question = reference.question;
-    if (question) {
-        question = `<b>Question:</b> ${question}<br><br>`;
-    } else {
-        question = "";
+
+    // Render online reference fields as text
+    let details = document.createElement('span');
+    details.append(document.createElement('br'), document.createElement('br'));
+    if (reference.question) {
+        let questionLabel = document.createElement('b');
+        questionLabel.textContent = "Question:";
+        details.append(questionLabel, ` ${reference.question}`, document.createElement('br'), document.createElement('br'));
     }
+    details.append(reference.snippet ?? "");
 
     let linkElement = document.createElement('a');
-    linkElement.setAttribute('href', link);
+    if (isWebUrl(link)) linkElement.setAttribute('href', link);
     linkElement.setAttribute('target', '_blank');
     linkElement.setAttribute('rel', 'noopener noreferrer');
     linkElement.classList.add("inline-chat-link");
@@ -85,7 +96,7 @@ function generateOnlineReference(reference, index) {
     linkElement.textContent = title;
 
     let referenceButton = document.createElement('button');
-    referenceButton.innerHTML = linkElement.outerHTML;
+    referenceButton.append(linkElement);
     referenceButton.id = `ref-${index}`;
     referenceButton.classList.add("reference-button");
     referenceButton.classList.add("collapsed");
@@ -96,11 +107,11 @@ function generateOnlineReference(reference, index) {
         if (this.classList.contains("collapsed")) {
             this.classList.remove("collapsed");
             this.classList.add("expanded");
-            this.innerHTML = linkElement.outerHTML + `<br><br>${question + snippet}`;
+            this.append(details);
         } else {
             this.classList.add("collapsed");
             this.classList.remove("expanded");
-            this.innerHTML = linkElement.outerHTML;
+            details.remove();
         }
     });
 

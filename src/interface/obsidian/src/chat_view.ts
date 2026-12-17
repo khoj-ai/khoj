@@ -1,7 +1,7 @@
 import { ItemView, MarkdownRenderer, Scope, WorkspaceLeaf, request, requestUrl, setIcon, Platform, TFile } from 'obsidian';
 import * as DOMPurify from 'isomorphic-dompurify';
 import { KhojPaneView } from 'src/pane_view';
-import { KhojView, createCopyParentText, getLinkToEntry, pasteTextAtCursor } from 'src/utils';
+import { KhojView, createCopyParentText, getLinkToEntry, isWebUrl, pasteTextAtCursor } from 'src/utils';
 import { KhojSearchModal } from 'src/search_modal';
 import Khoj from 'src/main';
 import { FileInteractions, EditBlock } from 'src/interact_with_files';
@@ -469,12 +469,22 @@ export class KhojChatView extends KhojPaneView {
         // Generate HTML for Chat Reference
         let title = reference.title || reference.link;
         let link = reference.link;
-        let snippet = reference.snippet;
-        let question = reference.question ? `<b>Question:</b> ${reference.question}<br><br>` : "";
+
+        // Render online reference fields as text
+        let details = createSpan();
+        details.createEl('br');
+        details.createEl('br');
+        if (reference.question) {
+            details.createEl('b', { text: 'Question:' });
+            details.appendText(` ${reference.question}`);
+            details.createEl('br');
+            details.createEl('br');
+        }
+        details.appendText(reference.snippet ?? "");
 
         let referenceButton = messageEl.createEl('button');
         let linkElement = referenceButton.createEl('a');
-        linkElement.setAttribute('href', link);
+        if (isWebUrl(link)) linkElement.setAttribute('href', link);
         linkElement.setAttribute('target', '_blank');
         linkElement.setAttribute('rel', 'noopener noreferrer');
         linkElement.classList.add("reference-link");
@@ -491,11 +501,11 @@ export class KhojChatView extends KhojPaneView {
             if (this.classList.contains("collapsed")) {
                 this.classList.remove("collapsed");
                 this.classList.add("expanded");
-                this.innerHTML = linkElement.outerHTML + `<br><br>${question + snippet}`;
+                this.append(details);
             } else {
                 this.classList.add("collapsed");
                 this.classList.remove("expanded");
-                this.innerHTML = linkElement.outerHTML;
+                details.remove();
             }
         });
 
