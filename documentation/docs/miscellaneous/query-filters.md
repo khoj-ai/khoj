@@ -15,6 +15,7 @@ Use structured query syntax to filter entries from your knowledge based used by 
   - Entries before April 2nd 1984 : `dt<="1984-04-01"`
 - **File Filter**: Get entries from a specified file
   - Entries from incoming.org file: `file:"incoming.org"`
+  - File filters match the whole file name or path. Use globs for partial or folder matches, e.g. `file:"*notes.org"` or `file:"journal/*"`
 - Combined Example
   - `what is the meaning of life? file:"1984.org" dt>="1984-01-01" dt<="1985-01-01" -"big" -"brother"`
   - Adds all filters to the natural language query. It should return entries
