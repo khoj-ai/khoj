@@ -148,17 +148,8 @@ class MarkdownToEntries(TextToEntries):
         "Convert each Markdown entries into a dictionary"
         entries: List[Entry] = []
 
-        # parsed_entries and entry_to_file_map are parallel lists built in the
-        # same order. Pair them positionally: keying a dict by entry content
-        # would attribute identical sections from different files (or lines)
-        # to whichever occurrence was recorded last.
-        if len(parsed_entries) != len(entry_to_file_map):
-            raise ValueError(
-                f"parsed_entries ({len(parsed_entries)}) and entry_to_file_map "
-                f"({len(entry_to_file_map)}) must have the same length"
-            )
-
-        for parsed_entry, (_, raw_filename, start_line) in zip(parsed_entries, entry_to_file_map):
+        # Pair positionally, so identical sections keep their own file and line
+        for parsed_entry, (_, raw_filename, start_line) in zip(parsed_entries, entry_to_file_map, strict=True):
             calculated_line = start_line if start_line > 0 else 1
 
             # Check if raw_filename is a URL. If so, save it as is. If not, convert it to a Path.

@@ -264,20 +264,6 @@ def test_line_number_tracking_in_recursive_split():
         )
 
 
-# Helper Functions
-def create_file(tmp_path: Path, entry=None, filename="test.md"):
-    markdown_file = tmp_path / filename
-    markdown_file.touch()
-    if entry:
-        markdown_file.write_text(entry)
-    return markdown_file
-
-
-def clean(text):
-    "Normalize spaces in text for easier comparison."
-    return re.sub(r"\s+", " ", text)
-
-
 def test_identical_markdown_sections_keep_their_own_file_attribution():
     "Identical sections in different files must not be attributed to the last file seen."
     # Arrange
@@ -295,3 +281,17 @@ def test_identical_markdown_sections_keep_their_own_file_attribution():
     assert entries[0].uri == "file:///notes/first.md#line=1"
     assert entries[1].uri == "file:///notes/second.md#line=1"
     assert entries[0].compiled.startswith("# /notes/first.md")
+
+
+# Helper Functions
+def create_file(tmp_path: Path, entry=None, filename="test.md"):
+    markdown_file = tmp_path / filename
+    markdown_file.touch()
+    if entry:
+        markdown_file.write_text(entry)
+    return markdown_file
+
+
+def clean(text):
+    "Normalize spaces in text for easier comparison."
+    return re.sub(r"\s+", " ", text)
