@@ -28,7 +28,11 @@ class DateFilter(BaseFilter):
         self.date_to_entry_ids = defaultdict(set)
         self.cache = LRU()
         self.dtparser_regexes = self.compile_date_regexes()
-        self.dtparser_ordinal_suffixes = re.compile(r"(st|nd|rd|th)")
+        # Only strip a suffix that follows the day number. An unanchored
+        # pattern also removes the "st" inside "August", and a
+        # case-sensitive one misses "2ND April", which the date regexes
+        # above match case-insensitively.
+        self.dtparser_ordinal_suffixes = re.compile(r"(?<=\d)(?:st|nd|rd|th)\b", re.IGNORECASE)
         self.dtparser_settings = {
             "PREFER_DAY_OF_MONTH": "first",
             "DATE_ORDER": "YMD",  # Prefer YMD and DMY over MDY when parsing ambiguous dates
