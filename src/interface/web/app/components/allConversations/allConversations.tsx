@@ -118,7 +118,7 @@ interface GroupedChatHistory {
 }
 
 function renameConversation(conversationId: string, newTitle: string) {
-    const editUrl = `/api/chat/title?client=web&conversation_id=${conversationId}&title=${newTitle}`;
+    const editUrl = `/api/chat/title?client=web&conversation_id=${conversationId}&title=${encodeURIComponent(newTitle)}`;
 
     fetch(editUrl, {
         method: "PATCH",
