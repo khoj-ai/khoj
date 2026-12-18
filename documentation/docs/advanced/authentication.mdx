@@ -11,6 +11,11 @@ By default, most of the instructions for self-hosting Khoj assume a single user,
 Remove the `--anonymous-mode` flag from your khoj start up command or docker-compose file to enable authentication.
 :::
 
+:::info[Secret Key]
+Khoj signs login sessions with a secret key. If `KHOJ_DJANGO_SECRET_KEY` is unset, Khoj auto-generates one and persists it in `~/.khoj/secret_key`.
+If you run multiple Khoj server replicas, set `KHOJ_DJANGO_SECRET_KEY` to the same random value on all of them, e.g. generated with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+:::
+
 ## Using Magic Links
 You can send magic links via your own [SMTP server](#using-smtp) or via [Resend](https://resend.com).
 

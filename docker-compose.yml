@@ -71,7 +71,9 @@ services:
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_HOST=database
       - POSTGRES_PORT=5432
-      - KHOJ_DJANGO_SECRET_KEY=secret
+      # Khoj auto-generates a secret key and persists it in ~/.khoj/secret_key if unset.
+      # Set it explicitly to share the same key across multiple Khoj server replicas.
+      # - KHOJ_DJANGO_SECRET_KEY=your_secret_key
       - KHOJ_DEBUG=False
       - KHOJ_ADMIN_EMAIL=username@example.com
       - KHOJ_ADMIN_PASSWORD=password

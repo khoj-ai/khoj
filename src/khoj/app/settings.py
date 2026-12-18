@@ -17,13 +17,13 @@ from pathlib import Path
 
 from django.templatetags.static import static
 
-from khoj.utils.helpers import is_env_var_true
+from khoj.utils.helpers import get_or_create_secret_key, is_env_var_true
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv("KHOJ_DJANGO_SECRET_KEY", "!secret")
+SECRET_KEY = get_or_create_secret_key()
 
 # Set KHOJ_DOMAIN to custom domain for production deployments.
 KHOJ_DOMAIN = os.getenv("KHOJ_DOMAIN") or "khoj.dev"

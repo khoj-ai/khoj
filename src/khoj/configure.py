@@ -1,6 +1,5 @@
 import json
 import logging
-import os
 from datetime import datetime
 from enum import Enum
 from functools import wraps
@@ -403,7 +402,7 @@ def configure_middleware(app, ssl_enabled: bool = False):
     app.add_middleware(AuthenticationMiddleware, backend=UserAuthenticationBackend())
     app.add_middleware(ServerErrorMiddleware)  # Add after AuthenticationMiddleware to catch its exceptions
     app.add_middleware(NextJsMiddleware)
-    app.add_middleware(SessionMiddleware, secret_key=os.environ.get("KHOJ_DJANGO_SECRET_KEY", "!secret"))
+    app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
 
 
 def update_content_index():

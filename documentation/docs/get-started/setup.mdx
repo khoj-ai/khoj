@@ -42,7 +42,7 @@ Restart your Khoj server after the first run to ensure all settings are applied 
            wget https://raw.githubusercontent.com/khoj-ai/khoj/master/docker-compose.yml
            ```
         2. Configure the environment variables in the `docker-compose.yml`
-           - Set `KHOJ_ADMIN_PASSWORD`, `KHOJ_DJANGO_SECRET_KEY` (and optionally the `KHOJ_ADMIN_EMAIL`) to something secure. This allows you to customize Khoj later via the admin panel.
+           - Set `KHOJ_ADMIN_PASSWORD` (and optionally the `KHOJ_ADMIN_EMAIL`) to something secure. This allows you to customize Khoj later via the admin panel.
            - Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` to your API key if you want to use OpenAI, Anthropic or Gemini commercial chat models respectively.
            - Uncomment `OPENAI_BASE_URL` to use [Ollama](/advanced/ollama?type=first-run&server=docker#setup) running on your host machine. Or set it to the URL of your OpenAI compatible API like vLLM or [LMStudio](/advanced/lmstudio).
         3. Start Khoj by running the following command in the same directory as your docker-compose.yml file.
@@ -68,7 +68,7 @@ Restart your Khoj server after the first run to ensure all settings are applied 
          wget https://raw.githubusercontent.com/khoj-ai/khoj/master/docker-compose.yml
          ```
       2. Configure the environment variables in the `docker-compose.yml`
-         - Set `KHOJ_ADMIN_PASSWORD`, `KHOJ_DJANGO_SECRET_KEY` (and optionally the `KHOJ_ADMIN_EMAIL`) to something secure. This allows you to customize Khoj later via the admin panel.
+         - Set `KHOJ_ADMIN_PASSWORD` (and optionally the `KHOJ_ADMIN_EMAIL`) to something secure. This allows you to customize Khoj later via the admin panel.
          - Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` to your API key if you want to use OpenAI, Anthropic or Gemini commercial chat models respectively.
          - Uncomment `OPENAI_BASE_URL` to use [Ollama](/advanced/ollama) running on your host machine. Or set it to the URL of your OpenAI compatible API like vLLM or [LMStudio](/advanced/lmstudio).
       3. Start Khoj by running the following command in the same directory as your docker-compose.yml file.
@@ -90,7 +90,7 @@ Restart your Khoj server after the first run to ensure all settings are applied 
            wget https://raw.githubusercontent.com/khoj-ai/khoj/master/docker-compose.yml
            ```
         2. Configure the environment variables in the `docker-compose.yml`
-           - Set `KHOJ_ADMIN_PASSWORD`, `KHOJ_DJANGO_SECRET_KEY` (and optionally the `KHOJ_ADMIN_EMAIL`) to something secure. This allows you to customize Khoj later via the admin panel.
+           - Set `KHOJ_ADMIN_PASSWORD` (and optionally the `KHOJ_ADMIN_EMAIL`) to something secure. This allows you to customize Khoj later via the admin panel.
            - Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` to your API key if you want to use OpenAI, Anthropic or Gemini commercial chat models respectively.
            - Uncomment `OPENAI_BASE_URL` to use [Ollama](/advanced/ollama) running on your host machine. Or set it to the URL of your OpenAI compatible API like vLLM or [LMStudio](/advanced/lmstudio).
         3. Start Khoj by running the following command in the same directory as your docker-compose.yml file.
@@ -102,6 +102,11 @@ Restart your Khoj server after the first run to ensure all settings are applied 
     </Tabs>
 
 
+
+:::info[Secret Key]
+Khoj auto-generates a secret key to sign login sessions and persists it in `~/.khoj/secret_key` on first run.
+If you run multiple Khoj server replicas, set the `KHOJ_DJANGO_SECRET_KEY` environment variable to the same random value on all of them.
+:::
 
 :::info[Remote Access]
 By default Khoj is only accessible on the machine it is running. To access Khoj from a remote machine see [Remote Access Docs](/advanced/remote).

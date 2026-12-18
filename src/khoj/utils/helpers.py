@@ -11,9 +11,12 @@ import os
 import platform
 import random
 import re
+import secrets
+import tempfile
 import urllib.parse
 import uuid
 from collections import OrderedDict
+from contextlib import suppress
 from copy import deepcopy
 from enum import Enum
 from functools import lru_cache
@@ -761,6 +764,42 @@ def batcher(iterable, max_n):
 def is_env_var_true(env_var: str, default: str = "false") -> bool:
     """Get state of boolean environment variable"""
     return os.getenv(env_var, default).lower() == "true"
+
+
+def get_or_create_secret_key(key_path: Union[str, Path] = constants.secret_key_filepath) -> str:
+    """Get secret key to sign sessions with.
+    Use KHOJ_DJANGO_SECRET_KEY env var if set to a non-placeholder value.
+    Else use key persisted at key_path, creating it on first run."""
+    env_key = os.getenv("KHOJ_DJANGO_SECRET_KEY")
+    if env_key and env_key not in ("secret", "!secret"):
+        return env_key
+
+    key_path = Path(key_path).expanduser()
+    if env_key:
+        logger.warning(
+            f"KHOJ_DJANGO_SECRET_KEY is set to a placeholder value. Using auto-generated secret key in {key_path} instead. "
+            "Set KHOJ_DJANGO_SECRET_KEY explicitly to share the same key across multiple Khoj server replicas."
+        )
+    try:
+        if not key_path.exists():
+            key_path.parent.mkdir(parents=True, exist_ok=True)
+            # Write key to a private temp file, then hard link it into place.
+            # Linking fails if another worker created the key first, so all workers use the same key.
+            fd, tmp_path = tempfile.mkstemp(dir=key_path.parent, prefix=".secret_key.")
+            try:
+                with os.fdopen(fd, "w") as f:
+                    f.write(secrets.token_urlsafe(48))
+                with suppress(FileExistsError):
+                    os.link(tmp_path, key_path)
+            finally:
+                os.unlink(tmp_path)
+        return key_path.read_text().strip()
+    except OSError as e:
+        logger.warning(
+            f"Could not read or create secret key at {key_path}: {e}. "
+            "Using an ephemeral secret key. Login sessions will not persist across server restarts."
+        )
+        return secrets.token_urlsafe(48)
 
 
 def in_debug_mode():

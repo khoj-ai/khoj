@@ -1,5 +1,7 @@
 import os
 import secrets
+import stat
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import psutil
@@ -59,6 +61,67 @@ def test_lru_cache():
     cache["b"]  # accessing 'b' makes it the most recently used item
     cache["d"] = 4  # so 'c' is deleted from the cache instead of 'b'
     assert cache == {"b": 2, "d": 4}
+
+
+def test_secret_key_uses_explicit_env_var(monkeypatch, tmp_path):
+    # Arrange
+    monkeypatch.setenv("KHOJ_DJANGO_SECRET_KEY", "explicit-key")
+    key_path = tmp_path / "secret_key"
+
+    # Act
+    secret_key = helpers.get_or_create_secret_key(key_path)
+
+    # Assert
+    assert secret_key == "explicit-key"
+    assert not key_path.exists()
+
+
+@pytest.mark.parametrize("env_key", [None, "", "secret", "!secret"])
+def test_secret_key_generated_and_persisted_when_unset_or_placeholder(monkeypatch, tmp_path, env_key):
+    # Arrange
+    if env_key is None:
+        monkeypatch.delenv("KHOJ_DJANGO_SECRET_KEY", raising=False)
+    else:
+        monkeypatch.setenv("KHOJ_DJANGO_SECRET_KEY", env_key)
+    key_path = tmp_path / "khoj" / "secret_key"
+
+    # Act
+    secret_key = helpers.get_or_create_secret_key(key_path)
+
+    # Assert
+    assert len(secret_key) >= 64
+    assert key_path.read_text() == secret_key
+    assert helpers.get_or_create_secret_key(key_path) == secret_key
+
+
+def test_secret_key_created_atomically_by_concurrent_workers(monkeypatch, tmp_path):
+    # Arrange
+    monkeypatch.delenv("KHOJ_DJANGO_SECRET_KEY", raising=False)
+    key_path = tmp_path / "secret_key"
+
+    # Act
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        secret_keys = list(executor.map(lambda _: helpers.get_or_create_secret_key(key_path), range(32)))
+
+    # Assert
+    assert set(secret_keys) == {key_path.read_text()}
+    assert stat.S_IMODE(key_path.stat().st_mode) == 0o600
+    assert os.listdir(tmp_path) == ["secret_key"]
+
+
+def test_secret_key_ephemeral_when_key_path_unwritable(monkeypatch, tmp_path):
+    # Arrange
+    monkeypatch.delenv("KHOJ_DJANGO_SECRET_KEY", raising=False)
+    # Parent of key path is a file, so key cannot be created, even when running as root
+    (tmp_path / "not_a_dir").write_text("")
+    key_path = tmp_path / "not_a_dir" / "secret_key"
+
+    # Act
+    secret_key = helpers.get_or_create_secret_key(key_path)
+
+    # Assert
+    assert len(secret_key) >= 64
+    assert secret_key != helpers.get_or_create_secret_key(key_path)
 
 
 @pytest.mark.skip(reason="Memory leak exists on GPU, MPS devices")
