@@ -138,6 +138,30 @@ def test_get_multiple_include_exclude_file_filter_terms():
     assert filter_terms == ["file 1.org", "/path/to/dir/.*.org", "-file 1.org", "-/path/to/dir/*.org"]
 
 
+def test_defilter_removes_excluded_file_filter():
+    # Arrange
+    file_filter = FileFilter()
+    q_with_filter = 'head -file:"excluded.org" tail'
+
+    # Act
+    defiltered_query = file_filter.defilter(q_with_filter)
+
+    # Assert
+    assert defiltered_query == "head tail"
+
+
+def test_defilter_removes_included_and_excluded_file_filters():
+    # Arrange
+    file_filter = FileFilter()
+    q_with_filter = 'head file:"included.org" -file:"excluded.org" tail'
+
+    # Act
+    defiltered_query = file_filter.defilter(q_with_filter)
+
+    # Assert
+    assert defiltered_query == "head tail"
+
+
 @pytest.mark.django_db
 def test_include_file_filter_matches_only_named_file(default_user: KhojUser):
     # Arrange

@@ -29,4 +29,4 @@ class FileFilter(BaseFilter):
         return file_filter.replace(".", r"\.").replace("*", r".*")
 
     def defilter(self, query: str) -> str:
-        return re.sub(self.file_filter_regex, "", query).strip()
+        return re.sub(self.excluded_file_filter_regex, "", re.sub(self.file_filter_regex, "", query)).strip()
