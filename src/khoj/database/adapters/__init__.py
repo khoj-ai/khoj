@@ -874,11 +874,16 @@ class AgentAdapters:
             }
         )
 
-        FileObject.objects.filter(agent=agent).delete()
-        Entry.objects.filter(agent=agent).delete()
+        reference_files_qs = FileObject.objects.filter(file_name__in=files, user=agent.creator, agent=None)
+        reference_entries_qs = Entry.objects.filter(file_path__in=files, user=agent.creator, agent=None)
+
+        # Keep the agent's copy of selected files that are no longer in the creator's knowledge base
+        keep_file_objects_for = set(files) - set(reference_files_qs.values_list("file_name", flat=True))
+        keep_entries_for = set(files) - set(reference_entries_qs.values_list("file_path", flat=True))
+        FileObject.objects.filter(agent=agent).exclude(file_name__in=keep_file_objects_for).delete()
+        Entry.objects.filter(agent=agent).exclude(file_path__in=keep_entries_for).delete()
 
         new_file_objects = []
-        reference_files_qs = FileObject.objects.filter(file_name__in=files, user=agent.creator, agent=None)
         for ref_file in reference_files_qs:
             new_file_objects.append(FileObject(file_name=ref_file.file_name, agent=agent, raw_text=ref_file.raw_text))
 
@@ -886,7 +891,6 @@ class AgentAdapters:
             FileObject.objects.bulk_create(new_file_objects, batch_size=100)
 
         entries_to_create = []
-        reference_entries_qs = Entry.objects.filter(file_path__in=files, user=agent.creator, agent=None)
         for entry in reference_entries_qs:
             entries_to_create.append(
                 Entry(

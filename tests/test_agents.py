@@ -214,6 +214,97 @@ async def test_multiple_agents_with_knowledge_base_and_users(
 
 @pytest.mark.anyio
 @pytest.mark.django_db(transaction=True)
+async def test_update_agent_keeps_files_deleted_from_creator_library(
+    default_user2: KhojUser, default_openai_chat_model_option: ChatModel, chat_client
+):
+    kept_filename = get_absolute_path("tests/data/markdown/having_kids.markdown")
+    removed_filename = get_absolute_path("tests/data/markdown/Namita.markdown")
+    agent = await AgentAdapters.aupdate_agent(
+        default_user2,
+        "Test Agent",
+        "Test Personality",
+        Agent.PrivacyLevel.PRIVATE,
+        "icon",
+        "color",
+        default_openai_chat_model_option.name,
+        [kept_filename, removed_filename],
+        [],
+        [],
+    )
+    kept_entries_count = await Entry.objects.filter(agent=agent, file_path=kept_filename).acount()
+    assert kept_entries_count > 0
+
+    # Delete the file from the creator's library. The agent keeps its own copy.
+    await FileObject.objects.filter(user=default_user2, agent=None, file_name=kept_filename).adelete()
+    await Entry.objects.filter(user=default_user2, agent=None, file_path=kept_filename).adelete()
+
+    # Update the agent, keeping the deleted file and deselecting the other one
+    updated_agent = await AgentAdapters.aupdate_agent(
+        default_user2,
+        "Test Agent",
+        "Updated Personality",
+        Agent.PrivacyLevel.PRIVATE,
+        "icon",
+        "color",
+        default_openai_chat_model_option.name,
+        [kept_filename],
+        [],
+        [],
+        slug=agent.slug,
+    )
+
+    file_names = {fo.file_name async for fo in FileObject.objects.filter(agent=updated_agent)}
+    entry_file_paths = {entry.file_path async for entry in Entry.objects.filter(agent=updated_agent)}
+    assert updated_agent.personality == "Updated Personality"
+    assert file_names == {kept_filename}
+    assert entry_file_paths == {kept_filename}
+    assert await Entry.objects.filter(agent=updated_agent).acount() == kept_entries_count
+
+
+@pytest.mark.anyio
+@pytest.mark.django_db(transaction=True)
+async def test_update_agent_does_not_duplicate_entries_of_file_without_file_object(
+    default_user2: KhojUser, default_openai_chat_model_option: ChatModel, chat_client
+):
+    full_filename = get_absolute_path("tests/data/markdown/having_kids.markdown")
+    # Files indexed before file objects existed have entries but no file object
+    library_entries = Entry.objects.filter(user=default_user2, agent=None, file_path=full_filename)
+    await library_entries.aupdate(file_object=None)
+    await FileObject.objects.filter(user=default_user2, agent=None, file_name=full_filename).adelete()
+    library_entries_count = await library_entries.acount()
+    assert library_entries_count > 0
+
+    agent = await AgentAdapters.aupdate_agent(
+        default_user2,
+        "Test Agent",
+        "Test Personality",
+        Agent.PrivacyLevel.PRIVATE,
+        "icon",
+        "color",
+        default_openai_chat_model_option.name,
+        [full_filename],
+        [],
+        [],
+    )
+    updated_agent = await AgentAdapters.aupdate_agent(
+        default_user2,
+        "Test Agent",
+        "Updated Personality",
+        Agent.PrivacyLevel.PRIVATE,
+        "icon",
+        "color",
+        default_openai_chat_model_option.name,
+        [full_filename],
+        [],
+        [],
+        slug=agent.slug,
+    )
+
+    assert await Entry.objects.filter(agent=updated_agent).acount() == library_entries_count
+
+
+@pytest.mark.anyio
+@pytest.mark.django_db(transaction=True)
 async def test_large_knowledge_base_atomic_update(
     default_user2: KhojUser, default_openai_chat_model_option: ChatModel, chat_client_with_large_kb
 ):
