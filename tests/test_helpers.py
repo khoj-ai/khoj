@@ -8,6 +8,7 @@ from scipy.stats import linregress
 
 from khoj.processor.embeddings import EmbeddingsModel
 from khoj.processor.tools.online_search import (
+    parse_searxng_results,
     read_webpage_at_url,
     read_webpage_with_olostep,
 )
@@ -116,3 +117,48 @@ async def test_reading_webpage_with_olostep():
         "An alarm sent from the area near the fire also failed to register at the courthouse where the fire watchmen were"
         in response
     )
+
+
+def searxng_result(url, title, content="", thumbnail=False):
+    """Render a result the way the default SearXNG template does."""
+    thumbnail_link = (
+        f'<a href="{url}" class="thumbnail_link" rel="noreferrer"><img src="thumb.jpg"></a>' if thumbnail else ""
+    )
+    return f"""
+    <article class="result result-default category-general">
+      {thumbnail_link}
+      <a href="{url}" class="url_header" rel="noreferrer"><div class="url_wrapper">{url.removeprefix("https://")}</div></a>
+      <h3><a href="{url}" rel="noreferrer">{title}</a></h3>
+      <p class="content">{content}</p>
+    </article>"""
+
+
+def test_parse_searxng_results_uses_heading_as_title():
+    # Arrange
+    html = searxng_result("https://example.org/reference", "Reference Manual", "The manual.") + searxng_result(
+        "https://example.org/guide", "User Guide", thumbnail=True
+    )
+
+    # Act
+    results = parse_searxng_results(html)
+
+    # Assert
+    assert results == [
+        {"title": "Reference Manual", "link": "https://example.org/reference", "description": "The manual."},
+        {"title": "User Guide", "link": "https://example.org/guide", "description": ""},
+    ]
+
+
+def test_parse_searxng_results_skips_result_without_link():
+    # Arrange
+    html = (
+        searxng_result("https://example.org/a", "First")
+        + '<article class="result"><h3><a rel="noreferrer">No URL</a></h3></article>'
+        + searxng_result("https://example.org/b", "Second")
+    )
+
+    # Act
+    results = parse_searxng_results(html)
+
+    # Assert
+    assert [result["title"] for result in results] == ["First", "Second"]

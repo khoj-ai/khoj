@@ -317,6 +317,27 @@ async def search_with_firecrawl(query: str, location: LocationData) -> Tuple[str
             return query, {}
 
 
+def parse_searxng_results(html_content: str) -> List[Dict]:
+    """Extract organic results from a SearXNG HTML results page."""
+    soup = BeautifulSoup(html_content, "html.parser")
+    organic_results = []
+    for result in soup.find_all("article", class_="result"):
+        # The title is the link in the result heading. The thumbnail and URL
+        # breadcrumb links that come before it also have rel="noreferrer".
+        title_elem = result.select_one("h3 a")
+        if not title_elem or not title_elem.get("href"):
+            continue
+        description_elem = result.find("p", class_="content")
+        organic_results.append(
+            {
+                "title": title_elem.text.strip(),
+                "link": title_elem["href"],
+                "description": description_elem.text.strip() if description_elem else None,
+            }
+        )
+    return organic_results
+
+
 async def search_with_searxng(query: str, location: LocationData) -> Tuple[str, Dict[str, List[Dict]]]:
     """Search using local SearXNG instance."""
     # Use environment variable
@@ -333,22 +354,7 @@ async def search_with_searxng(query: str, location: LocationData) -> Tuple[str, 
                     return query, {}
 
                 html_content = await response.text()
-
-                soup = BeautifulSoup(html_content, "html.parser")
-                organic_results = []
-
-                for result in soup.find_all("article", class_="result"):
-                    title_elem = result.find("a", rel="noreferrer")
-                    if title_elem:
-                        title = title_elem.text.strip()
-                        link = title_elem["href"]
-
-                        description_elem = result.find("p", class_="content")
-                        description = description_elem.text.strip() if description_elem else None
-
-                        organic_results.append({"title": title, "link": link, "description": description})
-
-                extracted_search_result = {"organic": organic_results}
+                extracted_search_result = {"organic": parse_searxng_results(html_content)}
 
                 return query, extracted_search_result
 
