@@ -393,6 +393,37 @@ sub sub body 1
     assert entries[5].ancestors == [f"{orgfile}", "Heading 1", "Sub Heading 2"]
 
 
+# ----------------------------------------------------------------------------------------------------
+def test_parse_org_intro_text_does_not_inherit_last_heading_level_or_tags(tmp_path):
+    "Ensure intro node before headings has level 0 and empty tags rather than inheriting from the last heading"
+    # Arrange
+    body = """#+TITLE: Title
+intro body
+* First Heading :first:
+first body
+*** Last Heading :secret:work:
+last body
+"""
+    orgfile = create_file(tmp_path, body)
+
+    # Act
+    entries = orgnode.makelist_with_filepath(orgfile)
+
+    # Assert
+    assert len(entries) == 3
+    assert entries[0].heading == "Title"
+    assert entries[0].body == "intro body\n"
+    assert entries[0].level == 0
+    assert entries[0].tags == []
+    assert entries[0].tags is not entries[2].tags
+    assert not f"{entries[0]}".startswith("*")
+    assert ":secret:" not in f"{entries[0]}"
+    assert entries[1].level == 1
+    assert entries[1].tags == ["first"]
+    assert entries[2].level == 3
+    assert entries[2].tags == ["secret", "work"]
+
+
 # Helper Functions
 def create_file(tmp_path, entry, filename="test.org"):
     org_file = tmp_path / f"notes/{filename}"
