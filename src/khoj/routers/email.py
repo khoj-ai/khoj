@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from urllib.parse import quote
@@ -5,6 +6,8 @@ from urllib.parse import quote
 import markdown_it
 import resend
 from django.conf import settings
+from django.core.mail import send_mail
+from django.utils.html import strip_tags
 from jinja2 import Environment, FileSystemLoader
 
 from khoj.utils.helpers import is_none_or_empty
@@ -19,34 +22,50 @@ static_files = os.path.join(settings.BASE_DIR, "static")
 
 env = Environment(loader=FileSystemLoader(static_files))
 
-if not RESEND_API_KEY:
-    logger.warning("RESEND_API_KEY not set - email sending disabled")
-else:
+if RESEND_API_KEY:
     resend.api_key = RESEND_API_KEY
+elif not settings.EMAIL_HOST:
+    logger.warning("RESEND_API_KEY or EMAIL_HOST not set - email sending disabled")
 
 
 def is_resend_enabled():
     return bool(RESEND_API_KEY)
 
 
+def is_smtp_enabled():
+    return bool(settings.EMAIL_HOST)
+
+
+def is_user_email_enabled():
+    "Check if sign in and automation emails can be sent to users"
+    return is_smtp_enabled() or is_resend_enabled()
+
+
+def send_user_email(to: str, subject: str, html_content: str, resend_sender: str):
+    "Send email to user via SMTP, if configured. Else via Resend"
+    if is_smtp_enabled():
+        send_mail(subject, strip_tags(html_content), None, [to], html_message=html_content)
+    else:
+        resend.Emails.send({"sender": resend_sender, "to": to, "subject": subject, "html": html_content})
+
+
 async def send_magic_link_email(email, unique_id, host):
     sign_in_link = f"{host}auth/magic?code={quote(unique_id)}&email={quote(email)}"
 
-    if not is_resend_enabled():
-        logger.debug(f"Email sending disabled. Share this sign-in link with the user: {sign_in_link}")
+    if not is_user_email_enabled():
+        logger.info(f"Email sending disabled. Share this sign-in link with the user: {sign_in_link}")
         return
 
     template = env.get_template("magic_link.html")
 
     html_content = template.render(link=sign_in_link, code=unique_id)
 
-    resend.Emails.send(
-        {
-            "sender": os.environ.get("RESEND_EMAIL", "noreply@khoj.dev"),
-            "to": email,
-            "subject": "Your login code to Khoj",
-            "html": html_content,
-        }
+    await asyncio.to_thread(
+        send_user_email,
+        email,
+        "Your login code to Khoj",
+        html_content,
+        os.environ.get("RESEND_EMAIL", "noreply@khoj.dev"),
     )
 
 
@@ -110,7 +129,7 @@ async def send_query_feedback(uquery, kquery, sentiment, user_email):
 
 
 def send_task_email(name, email, query, result, subject, is_image=False):
-    if not is_resend_enabled():
+    if not is_user_email_enabled():
         logger.debug("Email sending disabled")
         return
 
@@ -125,12 +144,4 @@ def send_task_email(name, email, query, result, subject, is_image=False):
     html_result = markdown_it.MarkdownIt().render(result)
     html_content = template.render(name=name, subject=subject, query=query, result=html_result)
 
-    r = resend.Emails.send(
-        {
-            "sender": f"Khoj <{os.environ.get('RESEND_EMAIL', 'khoj@khoj.dev')}>",
-            "to": email,
-            "subject": f"✨ {subject}",
-            "html": html_content,
-        }
-    )
-    return r
+    send_user_email(email, f"✨ {subject}", html_content, f"Khoj <{os.environ.get('RESEND_EMAIL', 'khoj@khoj.dev')}>")

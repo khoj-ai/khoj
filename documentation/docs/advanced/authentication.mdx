@@ -12,7 +12,22 @@ Remove the `--anonymous-mode` flag from your khoj start up command or docker-com
 :::
 
 ## Using Magic Links
-The most secure way to do this is to integrate with [Resend](https://resend.com).
+You can send magic links via your own [SMTP server](#using-smtp) or via [Resend](https://resend.com).
+
+### Using SMTP
+Set these environment variables to send sign-in and automation emails via your SMTP server:
+
+| Variable | Description |
+|----------|-------------|
+| `EMAIL_HOST` | Hostname of your SMTP server. Required to enable SMTP. |
+| `EMAIL_PORT` | Port of your SMTP server. Defaults to `25`. |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | Credentials to authenticate with your SMTP server. |
+| `EMAIL_USE_TLS` or `EMAIL_USE_SSL` | Set to `true` to connect via STARTTLS (usually port `587`) or implicit TLS (usually port `465`). |
+| `DEFAULT_FROM_EMAIL` | Email address in the `from` field. Defaults to `EMAIL_HOST_USER`. |
+
+SMTP takes precedence over Resend for these emails when `EMAIL_HOST` is set.
+
+### Using Resend
 
 1. Setup your account at https://resend.com
 2. Set an environment variable for `RESEND_API_KEY`. You can get your API key [here](https://resend.com/api-keys).
