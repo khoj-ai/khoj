@@ -1015,7 +1015,7 @@ e2b_sandbox_context = """
 """.strip()
 
 terrarium_sandbox_context = """
-- The sandbox has access to only the standard library and the matplotlib, pandas, numpy, scipy, bs5 and sympy packages. The requests, torch, catboost, tensorflow, rdkit and tkinter packages are not available.
+- The sandbox has access to only the standard library and the matplotlib, pandas, numpy, scipy, bs4 and sympy packages. The requests, torch, catboost, tensorflow, rdkit and tkinter packages are not available.
 """.strip()
 
 operator_execution_context = PromptTemplate.from_template(
