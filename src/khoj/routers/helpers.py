@@ -2711,7 +2711,13 @@ async def aschedule_automation(
         # Run automation at some random minute (to distribute request load) instead of running every X minutes
         crontime = " ".join([str(math.floor(random() * 60))] + crontime.split(" ")[1:])
 
-    user_timezone = pytz.timezone(timezone)
+    # Convert timezone string to timezone object
+    try:
+        user_timezone = pytz.timezone(timezone)
+    except pytz.UnknownTimeZoneError:
+        logger.warning(f"Invalid timezone: {timezone}. Fallback to use UTC to schedule automation.")
+        user_timezone = pytz.utc
+
     trigger = CronTrigger.from_crontab(crontime, user_timezone)
     trigger.jitter = 60
     # Generate id and metadata used by task scheduler and process locks for the task runs
@@ -3317,6 +3323,8 @@ async def grep_files(
         db_pattern = re.sub(r"\(\?\w*\)", "", db_pattern)  # Remove inline flags like (?i), (?m), (?im)
         db_pattern = re.sub(r"^\^", "", db_pattern)  # Remove ^ at regex pattern start
         db_pattern = re.sub(r"\$$", "", db_pattern)  # Remove $ at regex pattern end
+        # Remove word boundaries (\b, \B). Postgres reads \b as a backspace, so it would match no files
+        db_pattern = re.sub(r"\\.", lambda m: "" if m.group(0) in (r"\b", r"\B") else m.group(0), db_pattern)
 
         file_matches = await FileObjectAdapters.aget_file_objects_by_regex(user, db_pattern, path_prefix)
 

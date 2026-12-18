@@ -133,3 +133,33 @@ def test_trigger_automation(client: TestClient):
     # as that would require a more complex test setup with mocking.
     # A 200 response is sufficient to indicate that the trigger was received.
     assert response.text == "Automation triggered"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not get_chat_api_key("google"), reason="Requires GEMINI_API_KEY to be set")
+def test_edit_automation_without_timezone(client: TestClient):
+    """Editing without a timezone should not 500 after partially saving.
+
+    Regression test: PUT /api/automation without a timezone used to raise
+    pytz.UnknownTimeZoneError after automation.modify() had already saved
+    the new subject/query/crontime, leaving the trigger on the old schedule.
+    It should fall back to UTC, like automation creation does.
+    """
+    automation_id = create_test_automation(client)
+
+    edit_params = {
+        "automation_id": automation_id,
+        "q": "edited automation",
+        "crontime": "0 1 * * *",
+        "subject": "edited subject",
+        # No timezone, e.g. the web client's IP location lookup failed.
+    }
+
+    response = client.put("/api/automation", params=edit_params)
+
+    if response.status_code != 200:
+        print(response.text)
+    assert response.status_code == 200
+    edited_automation = response.json()
+    assert edited_automation["crontime"] == "0 1 * * *"
+    assert edited_automation["subject"] == "edited subject"

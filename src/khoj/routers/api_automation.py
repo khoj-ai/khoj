@@ -216,6 +216,16 @@ def edit_job(
         conversation_id = str(conversation.id)
         automation_metadata["conversation_id"] = conversation_id
 
+    # Resolve timezone before modifying the automation, so a missing or
+    # invalid timezone cannot leave the stored metadata updated while the
+    # trigger keeps the old schedule (and return a 500).
+    try:
+        user_timezone = pytz.timezone(timezone)
+    except pytz.UnknownTimeZoneError:
+        logger.warning(f"Invalid timezone: {timezone}. Fallback to use UTC to schedule automation.")
+        user_timezone = pytz.utc
+    trigger = CronTrigger.from_crontab(crontime, user_timezone)
+
     # Modify automation with updated query, subject
     automation.modify(
         name=json.dumps(automation_metadata),
@@ -230,8 +240,6 @@ def edit_job(
     )
 
     # Reschedule automation if crontime updated
-    user_timezone = pytz.timezone(timezone)
-    trigger = CronTrigger.from_crontab(crontime, user_timezone)
     if automation.trigger != trigger:
         automation.reschedule(trigger=trigger)
 
