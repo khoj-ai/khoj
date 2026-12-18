@@ -6,6 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+import pytz
 from apscheduler.schedulers.background import BackgroundScheduler
 from django_apscheduler.jobstores import DjangoJobStore
 from fastapi.testclient import TestClient
@@ -141,6 +142,29 @@ def test_trigger_automation(client: TestClient):
     # as that would require a more complex test setup with mocking.
     # A 200 response is sufficient to indicate that the trigger was received.
     assert response.text == "Automation triggered"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(not get_chat_api_key("google"), reason="Requires GEMINI_API_KEY to be set")
+def test_edit_automation_without_timezone_falls_back_to_utc(client: TestClient):
+    """Editing an automation without a timezone should reschedule it in UTC."""
+    automation_id = create_test_automation(client)
+    edit_params = {
+        "automation_id": automation_id,
+        "q": "edited automation",
+        "crontime": "0 1 * * *",
+        "subject": "edited subject",
+    }
+
+    # Act
+    response = client.put("/api/automation", params=edit_params)
+
+    # Assert
+    assert response.status_code == 200, response.text
+    edited_automation = response.json()
+    assert edited_automation["crontime"] == "0 1 * * *"
+    assert edited_automation["subject"] == "edited subject"
+    assert state.scheduler.get_job(automation_id).next_run_time.astimezone(pytz.utc).hour == 1
 
 
 class RecordingChatHandler(BaseHTTPRequestHandler):

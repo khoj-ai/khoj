@@ -4,7 +4,6 @@ import threading
 from typing import Optional
 
 import cron_descriptor
-import pytz
 from apscheduler.job import Job
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import APIRouter, Request
@@ -14,7 +13,7 @@ from starlette.authentication import requires
 from khoj.database.adapters import AutomationAdapters, ConversationAdapters
 from khoj.database.models import KhojUser
 from khoj.processor.conversation.utils import clean_json
-from khoj.routers.helpers import schedule_automation, schedule_query
+from khoj.routers.helpers import get_automation_timezone, schedule_automation, schedule_query
 from khoj.utils.helpers import is_none_or_empty
 
 # Initialize Router
@@ -216,6 +215,9 @@ def edit_job(
         conversation_id = str(conversation.id)
         automation_metadata["conversation_id"] = conversation_id
 
+    # Resolve trigger before modifying automation to not leave it partially updated on error
+    trigger = CronTrigger.from_crontab(crontime, get_automation_timezone(timezone))
+
     # Modify automation with updated query, subject
     automation.modify(
         name=json.dumps(automation_metadata),
@@ -230,8 +232,6 @@ def edit_job(
     )
 
     # Reschedule automation if crontime updated
-    user_timezone = pytz.timezone(timezone)
-    trigger = CronTrigger.from_crontab(crontime, user_timezone)
     if automation.trigger != trigger:
         automation.reschedule(trigger=trigger)
 

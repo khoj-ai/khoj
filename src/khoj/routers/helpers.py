@@ -2622,6 +2622,15 @@ async def create_automation(
     return job, crontime, query_to_run, subject
 
 
+def get_automation_timezone(timezone: Optional[str]) -> pytz.BaseTzInfo:
+    """Get timezone to schedule automation in. Fallback to UTC if timezone is unset or invalid."""
+    try:
+        return pytz.timezone(timezone)
+    except pytz.UnknownTimeZoneError:
+        logger.warning(f"Invalid timezone: {timezone}. Fallback to use UTC to schedule automation.")
+        return pytz.utc
+
+
 def schedule_automation(
     query_to_run: str,
     subject: str,
@@ -2638,14 +2647,7 @@ def schedule_automation(
         # Run automation at some random minute (to distribute request load) instead of running every X minutes
         crontime = " ".join([str(math.floor(random() * 60))] + crontime.split(" ")[1:])
 
-    # Convert timezone string to timezone object
-    try:
-        user_timezone = pytz.timezone(timezone)
-    except pytz.UnknownTimeZoneError:
-        logger.warning(f"Invalid timezone: {timezone}. Fallback to use UTC to schedule automation.")
-        user_timezone = pytz.utc
-
-    trigger = CronTrigger.from_crontab(crontime, user_timezone)
+    trigger = CronTrigger.from_crontab(crontime, get_automation_timezone(timezone))
     trigger.jitter = 60
     # Generate id and metadata used by task scheduler and process locks for the task runs
     job_metadata = json.dumps(
@@ -2698,8 +2700,7 @@ async def aschedule_automation(
         # Run automation at some random minute (to distribute request load) instead of running every X minutes
         crontime = " ".join([str(math.floor(random() * 60))] + crontime.split(" ")[1:])
 
-    user_timezone = pytz.timezone(timezone)
-    trigger = CronTrigger.from_crontab(crontime, user_timezone)
+    trigger = CronTrigger.from_crontab(crontime, get_automation_timezone(timezone))
     trigger.jitter = 60
     # Generate id and metadata used by task scheduler and process locks for the task runs
     job_metadata = json.dumps(
