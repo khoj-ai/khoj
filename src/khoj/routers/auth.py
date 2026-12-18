@@ -3,14 +3,13 @@ import datetime
 import logging
 import os
 from typing import Optional
-from urllib.parse import urlencode, urlparse, urlunparse
+from urllib.parse import urlparse
 
-import requests
 from fastapi import APIRouter, Depends, HTTPException
 from starlette.authentication import requires
 from starlette.config import Config
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_302_FOUND
 
 from khoj.app.settings import DISABLE_HTTPS, KHOJ_DOMAIN
@@ -70,19 +69,25 @@ if not state.anonymous_mode:
     oauth = OAuth(config)
 
     CONF_URL = "https://accounts.google.com/.well-known/openid-configuration"
-    oauth.register(name="google", server_metadata_url=CONF_URL, client_kwargs={"scope": "openid email profile"})
+    oauth.register(
+        name="google",
+        server_metadata_url=CONF_URL,
+        client_kwargs={"scope": "openid email profile"},
+        authorize_params={"prompt": "select_account"},
+    )
 
 
-@auth_router.get("/login")
-async def login_get(request: Request):
-    redirect_uri = str(request.app.url_path_for("auth"))
-    return await oauth.google.authorize_redirect(request, redirect_uri)
+def get_oauth_callback_url(request: Request) -> str:
+    callback_url = str(request.url_for("auth"))
+    if not DISABLE_HTTPS:
+        callback_url = callback_url.replace("http://", "https://", 1)
+    return callback_url
 
 
-@auth_router.post("/login")
+@auth_router.api_route("/login", methods=["GET", "POST"])
 async def login(request: Request):
-    redirect_uri = str(request.app.url_path_for("auth"))
-    return await oauth.google.authorize_redirect(request, redirect_uri)
+    request.session["oauth_next_url"] = get_next_url(request)
+    return await oauth.google.authorize_redirect(request, get_oauth_callback_url(request))
 
 
 @auth_router.post("/magic")
@@ -174,16 +179,28 @@ async def delete_token(request: Request, token: str):
     return await delete_khoj_token(user=request.user.object, token=token)
 
 
+async def sign_in_google_user(request: Request, idinfo: dict):
+    khoj_user = await get_or_create_user(idinfo)
+    if not khoj_user:
+        return
+
+    request.session["user"] = dict(idinfo)
+    if datetime.timedelta(minutes=3) > (datetime.datetime.now(datetime.timezone.utc) - khoj_user.date_joined):
+        asyncio.create_task(send_welcome_email(idinfo.get("name"), idinfo["email"]))
+        update_telemetry_state(
+            request=request,
+            telemetry_type="api",
+            api="create_user__google",
+            metadata={"server_id": str(khoj_user.uuid)},
+        )
+        logger.log(logging.INFO, f"🥳 New User Created: {khoj_user.uuid}")
+
+
 @auth_router.post("/redirect")
 async def auth_post(request: Request):
-    # This is maintained for compatibility with the /login endpoint
+    "Sign in with credential posted by Google One Tap"
     form = await request.form()
     next_url = get_next_url(request)
-    for q in request.query_params:
-        if q != "next":
-            next_url += f"&{q}={request.query_params[q]}"
-
-    credential = form.get("credential")
 
     csrf_token_cookie = request.cookies.get("g_csrf_token")
     if not csrf_token_cookie:
@@ -197,112 +214,36 @@ async def auth_post(request: Request):
         return Response("Invalid CSRF token", status_code=400)
 
     try:
-        idinfo = id_token.verify_oauth2_token(credential, google_requests.Request(), os.environ["GOOGLE_CLIENT_ID"])
-    except OAuthError as error:
-        return HTMLResponse(f"<h1>{error.error}</h1>")
-    khoj_user = await get_or_create_user(idinfo)
+        idinfo = await asyncio.to_thread(
+            id_token.verify_oauth2_token,
+            form.get("credential"),
+            google_requests.Request(),
+            os.environ["GOOGLE_CLIENT_ID"],
+        )
+    except ValueError as e:
+        logger.warning(f"Failed to verify Google credential: {e}")
+        return Response(status_code=401)
 
-    if khoj_user:
-        request.session["user"] = dict(idinfo)
-
-        if datetime.timedelta(minutes=3) > (datetime.datetime.now(datetime.timezone.utc) - khoj_user.date_joined):
-            asyncio.create_task(send_welcome_email(idinfo["name"], idinfo["email"]))
-            update_telemetry_state(
-                request=request,
-                telemetry_type="api",
-                api="create_user__google",
-                metadata={"server_id": str(khoj_user.uuid)},
-            )
-            logger.log(logging.INFO, f"🥳 New User Created: {khoj_user.uuid}")
-            return RedirectResponse(url=next_url, status_code=HTTP_302_FOUND)
-
+    await sign_in_google_user(request, idinfo)
     return RedirectResponse(url=next_url, status_code=HTTP_302_FOUND)
 
 
 @auth_router.get("/redirect")
 async def auth(request: Request):
-    next_url_path = get_next_url(request)
-
-    # Add query params from request, excluding OAuth params to next URL
-    oauth_params = {"code", "state", "scope", "authuser", "prompt", "session_state", "access_type", "next"}
-    query_params = {param: value for param, value in request.query_params.items() if param not in oauth_params}
-
-    # Rebuild next URL with updated query params
-    parsed_next_url_path = urlparse(next_url_path)
-    next_url = urlunparse(
-        (
-            parsed_next_url_path.scheme,
-            parsed_next_url_path.netloc,
-            parsed_next_url_path.path,
-            parsed_next_url_path.params,
-            urlencode(query_params, doseq=True),
-            parsed_next_url_path.fragment,
-        )
-    )
-
-    # Construct the full redirect URI including domain
-    base_url = str(request.base_url).rstrip("/")
-    if not DISABLE_HTTPS:
-        base_url = base_url.replace("http://", "https://")
-    redirect_uri = f"{base_url}{request.app.url_path_for('auth')}"
-
-    # Build the payload for the token request
-    code = request.query_params.get("code")
-    payload = {
-        "code": code,
-        "client_id": os.environ["GOOGLE_CLIENT_ID"],
-        "client_secret": os.environ["GOOGLE_CLIENT_SECRET"],
-        "redirect_uri": redirect_uri,
-        "grant_type": "authorization_code",
-    }
-
-    # Request the token from Google
-    verified_data = requests.post(
-        "https://oauth2.googleapis.com/token",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data=payload,
-    )
-
-    # Validate the OAuth response
-    if verified_data.status_code != 200:
-        logger.error(f"Token request failed: {verified_data.text}")
-        try:
-            error_json = verified_data.json()
-            logger.error(f"Error response JSON for Google verification: {error_json}")
-        except ValueError:
-            logger.error("Response content is not valid JSON")
-        verified_data.raise_for_status()
-
-    credential = verified_data.json().get("id_token")
-    if not credential:
-        logger.error("Missing id_token in OAuth response")
-        return RedirectResponse(url="/login?error=invalid_token", status_code=HTTP_302_FOUND)
-
-    # Validate the OAuth token
+    "Complete Google OAuth sign in started at /auth/login"
+    next_url = request.session.pop("oauth_next_url", "/")
     try:
-        idinfo = id_token.verify_oauth2_token(credential, google_requests.Request(), os.environ["GOOGLE_CLIENT_ID"])
-    except OAuthError as error:
-        return HTMLResponse(f"<h1>{error.error}</h1>")
+        token = await oauth.google.authorize_access_token(request)
+    except OAuthError as e:
+        logger.warning(f"Google sign in failed: {e.error}")
+        return RedirectResponse(url="/login", status_code=HTTP_302_FOUND)
 
-    # Get or create the authenticated user in the database
-    khoj_user = await get_or_create_user(idinfo)
+    idinfo = token.get("userinfo")
+    if not idinfo:
+        logger.error("Missing id_token in Google OAuth response")
+        return RedirectResponse(url="/login", status_code=HTTP_302_FOUND)
 
-    # Set the user session if the user is authenticated
-    if khoj_user:
-        request.session["user"] = dict(idinfo)
-
-        # Send a welcome email to new users
-        if datetime.timedelta(minutes=3) > (datetime.datetime.now(datetime.timezone.utc) - khoj_user.date_joined):
-            asyncio.create_task(send_welcome_email(idinfo["name"], idinfo["email"]))
-            update_telemetry_state(
-                request=request,
-                telemetry_type="api",
-                api="create_user__google",
-                metadata={"server_id": str(khoj_user.uuid)},
-            )
-            logger.log(logging.INFO, f"🥳 New User Created: {khoj_user.uuid}")
-
-    # Redirect the user to the next URL
+    await sign_in_google_user(request, dict(idinfo))
     return RedirectResponse(url=next_url, status_code=HTTP_302_FOUND)
 
 

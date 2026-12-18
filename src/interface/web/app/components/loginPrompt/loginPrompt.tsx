@@ -14,9 +14,8 @@ import {
     Spinner,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import useSWR from "swr";
-import { GoogleSignIn } from "./GoogleSignIn";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import {
     Carousel,
@@ -52,66 +51,12 @@ export default function LoginPrompt(props: LoginPromptProps) {
 
     const [useEmailSignIn, setUseEmailSignIn] = useState(false);
 
-    useEffect(() => {
-        const google = (window as any).google;
-
-        if (!google) return;
-
-        // Initialize Google Sign In after script loads
-        google.accounts.id.initialize({
-            client_id: data?.google?.client_id,
-            callback: handleGoogleSignIn,
-            auto_select: false,
-            login_uri: data?.google?.redirect_uri,
-        });
-
-        // Render the button
-        google.accounts.id.renderButton(document.getElementById("g_id_signin")!, {
-            theme: "outline",
-            size: "large",
-            width: "100%",
-        });
-    }, [data]);
-
     const handleGoogleSignIn = () => {
-        if (!data?.google?.client_id || !data?.google?.redirect_uri) return;
+        if (!data?.google?.client_id) return;
 
-        // Create full redirect URL using current origin
-        const fullRedirectUri = `${window.location.origin}${data.google.redirect_uri}`;
-
-        const params = new URLSearchParams({
-            client_id: data.google.client_id,
-            redirect_uri: fullRedirectUri,
-            response_type: "code",
-            scope: "email profile openid",
-            state: window.location.pathname,
-            access_type: "offline",
-            prompt: "consent select_account",
-            include_granted_scopes: "true",
-        });
-
-        window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
-    };
-
-    const handleGoogleScriptLoad = () => {
-        const google = (window as any).google;
-
-        if (!data?.google?.client_id || !data?.google?.redirect_uri) return;
-
-        // Initialize Google Sign In after script loads
-        google.accounts.id.initialize({
-            client_id: data?.google?.client_id,
-            callback: handleGoogleSignIn,
-            auto_select: false,
-            login_uri: data?.google?.redirect_uri,
-        });
-
-        // Render the button
-        google.accounts.id.renderButton(document.getElementById("g_id_signin")!, {
-            theme: "outline",
-            size: "large",
-            width: "100%",
-        });
+        const nextUrl =
+            new URLSearchParams(window.location.search).get("next") ?? window.location.pathname;
+        window.location.href = `/auth/login?next=${encodeURIComponent(nextUrl)}`;
     };
 
     if (props.isMobileWidth) {
@@ -123,7 +68,6 @@ export default function LoginPrompt(props: LoginPromptProps) {
                             <EmailSignInContext setUseEmailSignIn={setUseEmailSignIn} />
                         ) : (
                             <MainSignInContext
-                                handleGoogleScriptLoad={handleGoogleScriptLoad}
                                 handleGoogleSignIn={handleGoogleSignIn}
                                 isLoading={isLoading}
                                 data={data}
@@ -150,7 +94,6 @@ export default function LoginPrompt(props: LoginPromptProps) {
                         <EmailSignInContext setUseEmailSignIn={setUseEmailSignIn} />
                     ) : (
                         <MainSignInContext
-                            handleGoogleScriptLoad={handleGoogleScriptLoad}
                             handleGoogleSignIn={handleGoogleSignIn}
                             isLoading={isLoading}
                             data={data}
@@ -360,14 +303,12 @@ function EmailSignInContext({
 }
 
 function MainSignInContext({
-    handleGoogleScriptLoad,
     handleGoogleSignIn,
     isLoading,
     data,
     setUseEmailSignIn,
     isMobileWidth,
 }: {
-    handleGoogleScriptLoad: () => void;
     handleGoogleSignIn: () => void;
     isLoading: boolean;
     data: CredentialsData | undefined;
@@ -444,8 +385,6 @@ function MainSignInContext({
                 </div>
             </div>
             <div className="flex flex-col gap-8 pb-4 text-center align-middle items-center">
-                <GoogleSignIn onLoad={handleGoogleScriptLoad} />
-                {/* <div id="g_id_signin" /> */}
                 <Button
                     variant="outline"
                     className="w-[300px] p-8 flex gap-2 items-center justify-center rounded-lg font-bold"
