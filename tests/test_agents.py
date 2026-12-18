@@ -8,6 +8,7 @@ from asgiref.sync import sync_to_async
 from khoj.database.adapters import AgentAdapters, ConversationAdapters
 from khoj.database.models import Agent, ChatModel, Conversation, Entry, FileObject, KhojUser
 from khoj.routers.helpers import execute_search
+from khoj.utils import state
 from khoj.utils.helpers import get_absolute_path
 from tests.helpers import ChatModelFactory, ConversationFactory
 
@@ -21,6 +22,35 @@ def test_create_default_agent(default_user: KhojUser):
     assert agent.output_modes == []
     assert agent.privacy_level == Agent.PrivacyLevel.PUBLIC
     assert agent.managed_by_admin
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("billing_enabled, lists_public_agent", [(False, True), (True, False)])
+def test_list_public_agents_of_other_users_on_self_hosted_only(
+    billing_enabled, lists_public_agent, default_user: KhojUser, default_user2: KhojUser, monkeypatch
+):
+    # Arrange
+    monkeypatch.setattr(state, "billing_enabled", billing_enabled)
+    chat_model = ChatModelFactory()
+    public_agent = Agent.objects.create(
+        name="Public Agent", creator=default_user2, privacy_level=Agent.PrivacyLevel.PUBLIC, chat_model=chat_model
+    )
+    Agent.objects.create(
+        name="Hidden Agent",
+        creator=default_user2,
+        privacy_level=Agent.PrivacyLevel.PUBLIC,
+        is_hidden=True,
+        chat_model=chat_model,
+    )
+    Agent.objects.create(
+        name="Private Agent", creator=default_user2, privacy_level=Agent.PrivacyLevel.PRIVATE, chat_model=chat_model
+    )
+
+    # Act
+    listed_agents = set(AgentAdapters.get_all_accessible_agents(default_user))
+
+    # Assert
+    assert listed_agents == ({public_agent} if lists_public_agent else set())
 
 
 @pytest.mark.anyio
