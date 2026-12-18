@@ -1150,7 +1150,7 @@ export class KhojChatView extends KhojPaneView {
                 event.stopPropagation();
                 let newTitle = editConversationTitleInputEl.value;
                 if (newTitle != null) {
-                    let editURL = `/api/chat/title?client=web&conversation_id=${incomingConversationId}&title=${newTitle}`;
+                    let editURL = `/api/chat/title?client=web&conversation_id=${incomingConversationId}&title=${encodeURIComponent(newTitle)}`;
                     fetch(`${this.setting.khojUrl}${editURL}`, { method: "PATCH", headers })
                         .then(response => response.ok ? response.json() : Promise.reject(response))
                         .then(data => {
