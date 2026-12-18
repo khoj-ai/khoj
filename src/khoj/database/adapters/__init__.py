@@ -2117,17 +2117,14 @@ class EntryAdapters:
 
         if len(file_filters) > 0:
             for term in file_filters:
-                if term.startswith("-"):
-                    # Convert the glob term to a regex pattern
-                    regex_term = re.escape(term[1:]).replace(r"\*", ".*").replace(r"\?", ".")
-                    # Exclude all files that match the regex term
+                exclude = term.startswith("-")
+                glob_term = term[1:] if exclude else term
+                # Convert the glob term to a regex matching the whole file name or path, not a substring of it
+                regex_term = re.escape(glob_term).replace(r"\*", ".*").replace(r"\?", ".")
+                regex_term = rf"(^|[/\\]){regex_term}$"
+                if exclude:
                     q_file_filter_terms &= ~Q(file_path__regex=regex_term)
                 else:
-                    # Convert the glob term to a regex pattern
-                    regex_term = re.escape(term).replace(r"\*", ".*").replace(r"\?", ".")
-                    # Match the whole file name or path, not a substring of another file path
-                    regex_term = rf"(^|[/\\]){regex_term}$"
-                    # Include any files that match the regex term
                     q_file_filter_terms |= Q(file_path__regex=regex_term)
 
             q_filter_terms &= q_file_filter_terms

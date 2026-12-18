@@ -153,6 +153,18 @@ def test_include_file_filter_matches_only_named_file(default_user: KhojUser):
 
 
 @pytest.mark.django_db
+def test_exclude_file_filter_excludes_only_named_file(default_user: KhojUser):
+    # Arrange
+    arrange_db_entries(default_user)
+
+    # Act
+    entries = EntryAdapters.apply_filters(default_user, 'budget -file:"plan.md"')
+
+    # Assert
+    assert sorted(entries.values_list("file_path", flat=True)) == ["old plan.md", "plan.md.bak"]
+
+
+@pytest.mark.django_db
 def test_include_file_filter_with_glob_matches_similar_files(default_user: KhojUser):
     # Arrange
     arrange_db_entries(default_user)
