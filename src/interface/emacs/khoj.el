@@ -564,6 +564,11 @@ As first result is the current entry at point."
     ;; remove leading (, ) or SPC from extracted entries string
     (replace-regexp-in-string "^[\(\) ]" "")))
 
+(defun khoj--format-pdf-entry (json-response-item)
+  "Format matched chunk of PDF JSON-RESPONSE-ITEM as an org entry.
+Its compiled text starts with the file name and page number as heading."
+  (format "** %s\n\n" (cdr (assoc 'compiled (assoc 'additional json-response-item)))))
+
 (defun khoj--extract-entries-as-pdf (json-response query is-find-similar)
   "Convert JSON-RESPONSE, QUERY from API to PDF entries.
 Use IS-FIND-SIMILAR bool to filter out first result.
@@ -573,12 +578,7 @@ As first result is the current entry at point."
     ;; filter our first result if is find similar as it'll be the current entry at point
     ((lambda (response) (if is-find-similar (seq-drop response 1) response)))
     ;; Extract and render each pdf entry from response
-    (mapcar (lambda (json-response-item)
-              (thread-last
-                ;; Extract pdf entry from each item in json response
-                (cdr (assoc 'compiled (assoc 'additional json-response-item)))
-                ;; Format pdf entry as a org entry string
-                (format "** %s\n\n"))))
+    (mapcar #'khoj--format-pdf-entry)
     ;; Render entries into org formatted string with query set as as top level heading
     (format "* %s\n%s\n" (if is-find-similar (khoj--construct-find-similar-title query) query))
     ;; remove leading (, ) or SPC from extracted entries string
@@ -621,22 +621,23 @@ As first result is the current entry at point."
                ((lambda (response) (if is-find-similar (seq-drop response 1) response)))
                ;; extract and render entries from API response
                (mapcar (lambda (json-response-item)
-                         (thread-last
-                           ;; Extract pdf entry from each item in json response
-                           (cdr (assoc 'entry json-response-item))
-                           (format "%s\n\n")
-                           ;; Standardize results to 2nd level heading for consistent rendering
-                           (replace-regexp-in-string "^\*+" "")
-                           ;; Standardize results to 2nd level heading for consistent rendering
-                           (replace-regexp-in-string "^\#+" "")
-                           ;; Format entries as org entry string
-                           (format "** %s"))))
+                         (if (string-suffix-p ".pdf" (or (cdr (assoc 'file (assoc 'additional json-response-item))) "") t)
+                             ;; Render matched chunk of pdf entry instead of its whole page
+                             (khoj--format-pdf-entry json-response-item)
+                           (thread-last
+                             ;; Extract entry from each item in json response
+                             (cdr (assoc 'entry json-response-item))
+                             (format "%s\n\n")
+                             ;; Standardize results to 2nd level heading for consistent rendering
+                             (replace-regexp-in-string "^\*+" "")
+                             ;; Standardize results to 2nd level heading for consistent rendering
+                             (replace-regexp-in-string "^\#+" "")
+                             ;; Format entries as org entry string
+                             (format "** %s")))))
                ;; Set query as heading in rendered results buffer
                (format "* %s\n%s\n" (if is-find-similar (khoj--construct-find-similar-title query) query))
                ;; remove leading (, ) or SPC from extracted entries string
-               (replace-regexp-in-string "^[\(\) ]" "")
-               ;; remove trailing (, ) or SPC from extracted entries string
-               (replace-regexp-in-string "[\(\) ]$" "")))
+               (replace-regexp-in-string "^[\(\) ]" "")))
 
 (defun khoj--buffer-name-to-content-type (buffer-name)
   "Infer content type based on BUFFER-NAME."

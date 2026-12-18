@@ -1,7 +1,8 @@
 import MarkdownIt from "markdown-it";
 
 // File link renderer plugin for markdown-it
-// Handles links of the form [text](file:///path/to/file) or [text](file:///path/to/file#line=123)
+// Handles links of the form [text](file:///path/to/file), [text](file:///path/to/file#line=123)
+// or [text](file:///path/to/file.pdf#page=2)
 export function fileLinksPlugin(md: MarkdownIt) {
     // Store the original link_open renderer
     const defaultLinkOpenRenderer =
@@ -22,7 +23,7 @@ export function fileLinksPlugin(md: MarkdownIt) {
             if (href.startsWith("filelink://")) {
                 // Extract file path and line number from filelink://path format
                 const filePath = href.replace("filelink://", "");
-                const fileMatch = filePath.match(/^(.+?)(?:#line=(\d+))?$/);
+                const fileMatch = filePath.match(/^(.+?)(?:#line=(\d+)|#page=\d+)?$/);
 
                 if (fileMatch) {
                     const actualFilePath = fileMatch[1];

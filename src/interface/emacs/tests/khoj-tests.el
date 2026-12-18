@@ -139,6 +139,21 @@ Rule everything\n\
     "* query\n** First title\nFirst note.\n** Heading\nSecond note.\n** Last title\nLast note.\n\n")))
 
 
+(ert-deftest khoj-tests--extract-entries-with-pdf ()
+  "Test pdf entry in results of all content types is rendered as matched chunk with page."
+  (let ((json-response
+         '(((entry . "Full page text with a useful excerpt.")
+            (additional . ((file . "/docs/paper.PDF")
+                           (compiled . "/docs/paper.PDF (page 2)\nA useful excerpt."))))
+           ((entry . "## Notes\nMarkdown excerpt")
+            (additional . ((file . "/docs/notes.md")
+                           (compiled . "## Notes Markdown excerpt")))))))
+    (should
+     (equal
+      (khoj--extract-entries json-response "query" nil)
+      "* query\n** /docs/paper.PDF (page 2)\nA useful excerpt.\n\n**  Notes\nMarkdown excerpt\n\n\n"))))
+
+
 
 ;; -------------------------------------
 ;; Test Helpers for Find Similar Feature

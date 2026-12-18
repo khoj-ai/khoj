@@ -35,6 +35,24 @@ def test_multi_page_pdf_to_jsonl():
     # Assert
     assert len(entries) == 2
     assert len(entries[1]) == 6
+    assert [entry.uri for entry in entries[1]] == [
+        f"file://tests/data/pdf/multipage.pdf#page={page}" for page in range(1, 7)
+    ]
+    assert entries[1][1].compiled.startswith("tests/data/pdf/multipage.pdf (page 2)\n")
+
+
+def test_identical_pdf_pages_keep_their_own_file_attribution():
+    "Attribute pages of PDF files with identical page text to their own file."
+    # Arrange
+    with open("tests/data/pdf/multipage.pdf", "rb") as f:
+        pdf_bytes = f.read()
+    data = {"first.pdf": pdf_bytes, "second.pdf": pdf_bytes}
+
+    # Act
+    entries = PdfToEntries.extract_pdf_entries(pdf_files=data)
+
+    # Assert
+    assert [entry.file for entry in entries[1]] == ["first.pdf"] * 6 + ["second.pdf"] * 6
 
 
 @pytest.mark.skip(reason="Temporarily disabled OCR due to performance issues")
