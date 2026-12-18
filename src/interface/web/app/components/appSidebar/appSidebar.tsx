@@ -17,7 +17,7 @@ import {
     KhojLogoType,
     KhojSearchLogo,
 } from "../logo/khojLogo";
-import { Plus, Gear, HouseSimple } from "@phosphor-icons/react";
+import { Plus, Gear, HouseSimple, ShieldCheck } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import AllConversations from "../allConversations/allConversations";
 import FooterMenu from "../navMenu/navMenu";
@@ -79,6 +79,12 @@ const items = [
     },
 ];
 
+const adminItem = {
+    title: "Admin",
+    url: "/server/admin",
+    icon: ShieldCheck,
+};
+
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
 const SIDEBAR_WIDTH = "18rem";
 const SIDEBAR_WIDTH_MOBILE = "20rem";
@@ -91,6 +97,7 @@ export function AppSidebar(props: AppSidebarProps) {
     const isMobileWidth = useIsMobileWidth();
     const { data, isLoading, error } = useAuthenticatedData();
     const pathname = usePathname();
+    const menuItems = data?.is_staff ? [...items, adminItem] : items;
 
     const { state, open, setOpen, openMobile, setOpenMobile, isMobile, toggleSidebar } =
         useSidebar();
@@ -165,7 +172,7 @@ export function AppSidebar(props: AppSidebarProps) {
                                     </SidebarMenuButton>
                                 </SidebarMenuItem>
                             }
-                            {items.map((item) => (
+                            {menuItems.map((item) => (
                                 <SidebarMenuItem key={item.title} className="p-0 list-none m-0">
                                     <SidebarMenuButton asChild>
                                         <a

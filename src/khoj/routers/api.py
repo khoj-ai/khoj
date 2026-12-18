@@ -260,6 +260,7 @@ def user_info(request: Request) -> Response:
         "username": user.username,
         "photo": user_picture,
         "is_active": is_active,
+        "is_staff": user.is_staff,
         "has_documents": has_documents,
         "khoj_version": state.khoj_version,
     }

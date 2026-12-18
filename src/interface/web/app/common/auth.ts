@@ -7,6 +7,7 @@ export interface UserProfile {
     username: string;
     photo: string;
     is_active: boolean;
+    is_staff: boolean;
     has_documents: boolean;
     detail: string;
     khoj_version: string;
