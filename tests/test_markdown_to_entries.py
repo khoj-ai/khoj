@@ -208,6 +208,30 @@ longer body line 2.1
     )
 
 
+def test_split_large_cjk_markdown_entry_by_headings(tmp_path):
+    "Count CJK characters as tokens to split large CJK markdown entries, as CJK text has no spaces between words."
+    # Arrange
+    entry = """# 人工智能
+## 机器学习
+机器学习是人工智能的一个分支，让计算机从数据中学习。
+## 深度学习
+深度学习使用多层神经网络，从大量数据中学习特征。
+"""
+    data = {
+        f"{tmp_path}": entry,
+    }
+
+    # Act
+    # Extract Entries from specified Markdown files
+    entries = MarkdownToEntries.extract_markdown_entries(markdown_files=data, max_tokens=30)
+
+    # Assert
+    assert [entry.raw for entry in entries[1]] == [
+        "# 人工智能\n## 机器学习\n机器学习是人工智能的一个分支，让计算机从数据中学习。",
+        "# 人工智能\n## 深度学习\n深度学习使用多层神经网络，从大量数据中学习特征。\n",
+    ]
+
+
 def test_extract_markdown_with_untitled_heading_markers(tmp_path):
     "Index large markdown entries with heading markers that have no title, like empty or tab separated markers."
     # Arrange

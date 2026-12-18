@@ -23,6 +23,16 @@ from khoj.utils.rawconfig import Entry
 
 logger = logging.getLogger(__name__)
 
+# CJK text has no spaces between words. So count each CJK character as a token.
+CJK_CHARACTERS = (
+    "\u2e80-\u2fdf"  # CJK radicals
+    "\u3001-\u30ff"  # CJK punctuation after ideographic space, Hiragana, Katakana
+    "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002fa1f"  # CJK ideographs
+    "\uac00-\ud7af"  # Hangul syllables
+    "\uff00-\uffef"  # Halfwidth and fullwidth forms
+)
+TOKEN_PATTERN = re.compile(rf"[{CJK_CHARACTERS}]|[^\s{CJK_CHARACTERS}]+")
+
 
 class TextToEntries(ABC):
     def __init__(self, config: Any = None):
@@ -54,8 +64,8 @@ class TextToEntries(ABC):
 
     @staticmethod
     def tokenizer(text: str) -> List[str]:
-        "Tokenize text into words."
-        return text.split()
+        "Tokenize text into words and CJK characters. Text without CJK characters is split by whitespace."
+        return TOKEN_PATTERN.findall(text)
 
     @staticmethod
     def split_entries_by_max_tokens(
