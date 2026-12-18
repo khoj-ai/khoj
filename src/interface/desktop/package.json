@@ -23,6 +23,7 @@
   },
   "resolutions": {
     "ajv": "^8.18.0",
-    "picomatch": ">=2.3.2"
+    "picomatch": ">=2.3.2",
+    "**/electron-updater/semver": "^7.8.6"
   }
 }
