@@ -77,11 +77,7 @@ jobs:
           apt install -y postgresql postgresql-client postgresql-server-dev-all
 
       - name: ⬇️ Install Application
-        env:
-          UV_INDEX: "https://download.pytorch.org/whl/cpu"
-          UV_INDEX_STRATEGY: "unsafe-best-match"
-          CUDA_VISIBLE_DEVICES: ""
-        run: sed -i 's/dynamic = \["version"\]/version = "0.0.0"/' pyproject.toml && uv sync --all-extras
+        run: sed -i 's/dynamic = \["version"\]/version = "0.0.0"/' pyproject.toml && uv sync --frozen --all-extras --group cpu
 
       - name: 🧪 Test Application
         env:
@@ -91,5 +87,5 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: uv run pytest
+        run: uv run --no-sync pytest
         timeout-minutes: 10

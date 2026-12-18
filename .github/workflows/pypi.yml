@@ -43,7 +43,7 @@ jobs:
         run: uv python install 3.11.12
 
       - name: ⬇️ Install Server
-        run: uv sync --all-extras
+        run: uv sync --locked --all-extras --group cpu
 
       - name: Install bun
         uses: oven-sh/setup-bun@v2
@@ -51,6 +51,8 @@ jobs:
           bun-version: latest
 
       - name: ⬇️ Install Web Client
+        env:
+          UV_NO_SYNC: "1"
         run: |
           bun install
           bun pypiciexport

@@ -22,16 +22,19 @@ RUN apt update -y && apt -y install \
 
 # Build Server
 FROM base AS server-deps
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
 WORKDIR /app
-COPY pyproject.toml .
-COPY README.md .
+# Install locked dependencies with CPU-only torch into a virtualenv using the system python
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_COMPILE_BYTECODE=1 \
+    UV_NO_CACHE=1
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --locked --no-dev --group cpu --no-install-project --extra prod
+# Install khoj package metadata for version lookup. Source is copied into the final image
 ARG VERSION=0.0.0
-# use the pre-built llama-cpp-python, torch cpu wheel
-ENV PIP_EXTRA_INDEX_URL="https://download.pytorch.org/whl/cpu https://abetlen.github.io/llama-cpp-python/whl/cpu"
-# avoid downloading unused cuda specific python packages
-ENV CUDA_VISIBLE_DEVICES=""
 RUN sed -i "s/dynamic = \\[\"version\"\\]/version = \"$VERSION\"/" pyproject.toml && \
-    pip install --no-cache-dir --break-system-packages -e .[prod]
+    uv sync --frozen --no-dev --group cpu --no-editable --extra prod
 
 # Build Web App
 FROM oven/bun:1-alpine AS web-app
@@ -49,9 +52,9 @@ RUN bun run build
 # Merge the Server and Web App into a Single Image
 FROM base
 ENV PYTHONPATH=/app/src:$PYTHONPATH
+ENV PATH=/opt/venv/bin:$PATH
 WORKDIR /app
-COPY --from=server-deps /usr/local/lib/python3.12/dist-packages /usr/local/lib/python3.12/dist-packages
-COPY --from=server-deps /usr/local/bin /usr/local/bin
+COPY --from=server-deps /opt/venv /opt/venv
 COPY --from=web-app /app/src/interface/web/out ./src/khoj/interface/built
 COPY . .
 RUN cd src && python3 khoj/manage.py collectstatic --noinput

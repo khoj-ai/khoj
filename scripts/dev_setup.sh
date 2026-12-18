@@ -26,15 +26,13 @@ if [ "$DEVCONTAINER" = true ]; then
 
     # Install Server App using pre-installed dependencies
     echo "Setup Server App with UV. Use pre-installed dependencies in $UV_PROJECT_ENVIRONMENT."
-    sed -i "s/dynamic = \\[\"version\"\\]/version = \"$VERSION\"/" pyproject.toml
-    cp /opt/uv.lock.linux uv.lock
-    uv sync --all-extras
+    uv sync --locked --all-extras --group cpu
 
     # Install Web App using cached dependencies
     echo "Setup Web App with Bun. Use pre-installed dependencies in /opt/khoj_web."
     cd "$PROJECT_ROOT/src/interface/web"
     ln -sf /opt/khoj_web/node_modules node_modules
-    bun install && bun run ciexport
+    bun install && UV_NO_SYNC=1 bun run ciexport
 else
     # Standard setup
     echo "Installing Server App..."

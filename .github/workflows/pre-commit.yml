@@ -48,11 +48,7 @@ jobs:
           sudo apt update && sudo apt install -y libegl1
 
       - name: ⬇️ Install Application
-        env:
-          UV_INDEX: "https://download.pytorch.org/whl/cpu"
-          UV_INDEX_STRATEGY: "unsafe-best-match"
-          CUDA_VISIBLE_DEVICES: ""
-        run: uv sync --all-extras
+        run: uv sync --locked --all-extras --group cpu
 
       - name: 🌡️ Validate Application
-        run: uv run pre-commit run --hook-stage manual --all
+        run: uv run --no-sync pre-commit run --hook-stage manual --all

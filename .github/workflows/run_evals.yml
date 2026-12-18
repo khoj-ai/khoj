@@ -132,13 +132,9 @@ jobs:
           git clone https://github.com/khoj-ai/terrarium.git && cd terrarium && npm install --legacy-peer-deps && mkdir pyodide_cache
 
       - name: ⬇️ Install Application
-        env:
-          UV_INDEX: "https://download.pytorch.org/whl/cpu"
-          UV_INDEX_STRATEGY: "unsafe-best-match"
-          CUDA_VISIBLE_DEVICES: ""
         run: |
           sed -i 's/dynamic = \["version"\]/version = "${{ steps.hatch.outputs.version }}"/' pyproject.toml
-          uv sync --all-extras
+          uv sync --frozen --all-extras --group cpu
 
       - name: 📝 Run Eval
         env:
@@ -174,7 +170,7 @@ jobs:
 
           # Start Khoj server in background
           # Capture stdout/stderr to a log for debugging if startup fails
-          uv run khoj --anonymous-mode --non-interactive -vv > khoj_server.log 2>&1 &
+          uv run --no-sync khoj --anonymous-mode --non-interactive -vv > khoj_server.log 2>&1 &
           KHOJ_PID=$!
           echo "Started Khoj (PID=$KHOJ_PID)"
 
@@ -203,7 +199,7 @@ jobs:
           echo "Khoj server is healthy"
 
           # Run evals
-          uv run python tests/evals/eval.py -d ${{ matrix.dataset }}
+          uv run --no-sync python tests/evals/eval.py -d ${{ matrix.dataset }}
 
       - name: Upload Results
         if: always()  # Upload results even if tests fail

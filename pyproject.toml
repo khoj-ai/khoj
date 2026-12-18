@@ -131,6 +131,10 @@ dev = [
     "pandas",
 ]
 
+[dependency-groups]
+cpu = ["torch"]
+cuda = ["torch"]
+
 [tool.hatch.version]
 source = "vcs"
 raw-options.local_scheme = "no-local-version"  # PEP440 compliant version for PyPi
@@ -179,6 +183,17 @@ known-first-party = ["khoj"]
 
 [tool.uv]
 build-constraint-dependencies = ["setuptools>=61.2,<82"]
+# Plain `uv sync` installs torch from PyPI (CUDA build on Linux x86_64).
+# Pass `--group cpu` for CPU-only torch, e.g. in Docker images and CI
+conflicts = [[{ group = "cpu" }, { group = "cuda" }]]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", group = "cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers"
