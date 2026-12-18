@@ -214,11 +214,7 @@ export default function Chat() {
     const bufferRef = useRef("");
     const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-    const { locationData, locationDataError, locationDataLoading } = useIPLocationData() || {
-        locationData: {
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        },
-    };
+    const { locationData, locationDataError, locationDataLoading } = useIPLocationData();
     const {
         data: authenticatedData,
         error: authenticationError,

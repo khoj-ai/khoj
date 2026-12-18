@@ -10,11 +10,18 @@ export interface LocationData {
     timezone: string;
 }
 
-const locationFetcher = () =>
+const browserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// Use browser timezone when IP location lookup fails or has no timezone
+const locationFetcher = (): Promise<LocationData> =>
     window
         .fetch("https://ipapi.co/json")
         .then((res) => res.json())
-        .catch((err) => console.log(err));
+        .then((data) => ({ ...data, timezone: data?.timezone || browserTimezone() }))
+        .catch((err) => {
+            console.log(err);
+            return { timezone: browserTimezone() };
+        });
 
 export const toTitleCase = (str: string) =>
     str.replace(/\w\S*/g, (txt) => txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase());

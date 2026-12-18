@@ -895,18 +895,16 @@ function metadataMap(ipLocationData: LocationData, authenticatedData: UserProfil
                     {authenticatedData.email}
                 </span>
             ) : null}
-            {ipLocationData && (
+            {ipLocationData?.city && ipLocationData?.country && (
                 <span className="rounded-lg text-sm border-secondary border p-1 flex items-center shadow-sm dark:bg-muted">
                     <MapPinSimple className="h-4 w-4 mr-2 inline text-purple-500" />
-                    {ipLocationData
-                        ? `${ipLocationData.city}, ${ipLocationData.country}`
-                        : "Unknown"}
+                    {`${ipLocationData.city}, ${ipLocationData.country}`}
                 </span>
             )}
-            {ipLocationData && (
+            {ipLocationData?.timezone && (
                 <span className="rounded-lg text-sm border-secondary border p-1 flex items-center shadow-sm dark:bg-muted">
                     <Clock className="h-4 w-4 mr-2 inline text-green-500" />
-                    {ipLocationData ? `${ipLocationData.timezone}` : "Unknown"}
+                    {ipLocationData.timezone}
                 </span>
             )}
         </div>
@@ -1079,18 +1077,16 @@ export default function Automations() {
                                             {authenticatedData.email}
                                         </span>
                                     ) : null}
-                                    {locationData && (
+                                    {locationData?.city && locationData?.country && (
                                         <span className="rounded-lg text-sm border-secondary border p-1 flex items-center shadow-sm dark:bg-muted">
                                             <MapPinSimple className="h-4 w-4 mr-2 inline text-purple-500" />
-                                            {locationData
-                                                ? `${locationData.city}, ${locationData.country}`
-                                                : "Unknown"}
+                                            {`${locationData.city}, ${locationData.country}`}
                                         </span>
                                     )}
-                                    {locationData && (
+                                    {locationData?.timezone && (
                                         <span className="rounded-lg text-sm border-secondary border p-1 flex items-center shadow-sm dark:bg-muted">
                                             <Clock className="h-4 w-4 mr-2 inline text-green-500" />
-                                            {locationData ? `${locationData.timezone}` : "Unknown"}
+                                            {locationData.timezone}
                                         </span>
                                     )}
                                 </div>
