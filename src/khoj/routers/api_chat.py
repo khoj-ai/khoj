@@ -651,6 +651,7 @@ async def generate_chat_title(
 
     return {"status": "ok", "title": new_title}
 
+
 @api_chat.delete("/conversation/message", response_class=Response)
 @requires(["authenticated"])
 def delete_message(request: Request, delete_request: DeleteMessageRequestBody) -> Response:
