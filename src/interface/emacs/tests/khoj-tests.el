@@ -113,6 +113,32 @@ Rule everything\n\
 \n"))))
 
 
+(ert-deftest khoj-tests--extract-org-entry-with-only-title ()
+  "Test org entry of file with only a title is rendered as a heading."
+  (should
+   (equal
+    (khoj--extract-entries-as-org '(((entry . " Solar lighting\nA project note."))) "solar" nil)
+    "* solar\n** Solar lighting\nA project note.\n\n")))
+
+
+(ert-deftest khoj-tests--extract-org-entry-with-title-and-headings ()
+  "Test org entry of file with title, preamble and headings is rendered under 2nd level headings."
+  (should
+   (equal
+    (khoj--extract-entries-as-org '(((entry . " Garden\nPreamble.\n* Tomatoes\nWater daily.\n"))) "garden" nil)
+    "* garden\n** Garden\nPreamble.\n** Tomatoes\nWater daily.\n\n")))
+
+
+(ert-deftest khoj-tests--extract-org-entries-with-and-without-headings ()
+  "Test org entries with and without headings are rendered as separate headings."
+  (should
+   (equal
+    (khoj--extract-entries-as-org
+     '(((entry . " First title\nFirst note.")) ((entry . "*** Heading\nSecond note.\n")) ((entry . " Last title\nLast note.")))
+     "query" nil)
+    "* query\n** First title\nFirst note.\n** Heading\nSecond note.\n** Last title\nLast note.\n\n")))
+
+
 
 ;; -------------------------------------
 ;; Test Helpers for Find Similar Feature

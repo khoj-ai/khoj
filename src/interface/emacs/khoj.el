@@ -547,13 +547,18 @@ As first result is the current entry at point."
     ((lambda (response) (if is-find-similar (seq-drop response 1) response)))
     ;; Extract and render each org-mode entry from response
     (mapcar (lambda (json-response-item)
-              (thread-last
-                ;; Extract org entry from each item in json response
-                (cdr (assoc 'entry json-response-item))
-                ;; Format org entry as a string
-                (format "%s")
-                ;; Standardize results to 2nd level heading for consistent rendering
-                (replace-regexp-in-string "^\*+" "**"))))
+              (let ((entry (thread-last
+                             ;; Extract org entry from each item in json response
+                             (cdr (assoc 'entry json-response-item))
+                             ;; Format org entry as a string
+                             (format "%s")
+                             ;; Standardize results to 2nd level heading for consistent rendering
+                             (replace-regexp-in-string "^\*+" "**"))))
+                ;; Add 2nd level heading to entries without one, like org files with only a title
+                (unless (string-prefix-p "** " entry)
+                  (setq entry (concat "** " (string-trim-left entry))))
+                ;; End entry with newline to render the next entry heading on its own line
+                (if (string-suffix-p "\n" entry) entry (concat entry "\n")))))
     ;; Render entries into org formatted string with query set as as top level heading
     (format "* %s\n%s\n" (if is-find-similar (khoj--construct-find-similar-title query) query))
     ;; remove leading (, ) or SPC from extracted entries string
