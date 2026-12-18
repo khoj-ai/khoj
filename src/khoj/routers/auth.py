@@ -24,7 +24,7 @@ from khoj.database.adapters import (
 from khoj.routers.email import send_magic_link_email, send_welcome_email
 from khoj.routers.helpers import (
     EmailAttemptRateLimiter,
-    EmailVerificationApiRateLimiter,
+    IpAttemptRateLimiter,
     MagicLinkForm,
     get_next_url,
     update_telemetry_state,
@@ -94,7 +94,8 @@ async def login(request: Request):
 async def login_magic_link(
     request: Request,
     form: MagicLinkForm,
-    email_limiter=Depends(EmailAttemptRateLimiter(requests=20, window=60 * 60 * 24, slug="magic_link_login_by_email")),
+    email_limiter=Depends(EmailAttemptRateLimiter(requests=10, window=60 * 60 * 24, slug="magic_link_login_by_email")),
+    ip_limiter=Depends(IpAttemptRateLimiter(requests=20, window=60 * 60, slug="magic_link_login_by_ip")),
 ):
     if request.user.is_authenticated:
         # Clear the session if user is already authenticated
@@ -105,10 +106,6 @@ async def login_magic_link(
     user, is_new = await aget_or_create_user_by_email(form.email, check_deliverability=check_deliverability)
     if not user:
         raise HTTPException(status_code=404, detail="Invalid email address. Please fix before trying again.")
-
-    # Rate limit email login by user
-    user_limiter = EmailVerificationApiRateLimiter(requests=10, window=60 * 60 * 24, slug="magic_link_login_by_user")
-    await user_limiter(email=user.email)
 
     # Send email with magic link
     unique_id = user.email_verification_code
@@ -126,28 +123,17 @@ async def login_magic_link(
 
 
 @auth_router.get("/magic")
-async def sign_in_with_magic_link(
-    request: Request,
-    code: str,
-    email: str,
-    rate_limiter=Depends(
-        EmailVerificationApiRateLimiter(requests=10, window=60 * 60 * 24, slug="magic_link_verification")
-    ),
-):
+async def sign_in_with_magic_link(request: Request, code: str, email: str):
     user, code_is_expired = await aget_user_validated_by_email_verification_code(code, email)
+    if not user:
+        return Response(status_code=401)
 
-    if user:
-        if code_is_expired:
-            request.session["user"] = {}
-            return Response(status_code=403)
+    if code_is_expired:
+        request.session["user"] = {}
+        return Response(status_code=403)
 
-        id_info = {
-            "email": user.email,
-        }
-
-        request.session["user"] = dict(id_info)
-        return RedirectResponse(url="/")
-    return Response(status_code=401)
+    request.session["user"] = {"email": user.email}
+    return RedirectResponse(url="/")
 
 
 @auth_router.post("/token")

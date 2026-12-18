@@ -87,6 +87,9 @@ from khoj.utils.helpers import (
 
 logger = logging.getLogger(__name__)
 
+EMAIL_VERIFICATION_ATTEMPT_SLUG = "magic_link_verification"
+MAX_EMAIL_VERIFICATION_ATTEMPTS = 5
+
 
 LENGTH_OF_FREE_TRIAL = 7  #
 
@@ -264,10 +267,13 @@ async def aget_or_create_user_by_email(input_email: str, check_deliverability=Fa
         defaults={"username": email, "email": email}
     )
 
-    # Generate a secure 6-digit numeric code
-    user.email_verification_code = f"{secrets.randbelow(int(1e6)):06}"
-    user.email_verification_code_expiry = datetime.now(tz=timezone.utc) + timedelta(minutes=5)
-    await user.asave()
+    # Reuse unexpired verification code. Else generate a secure 6-digit numeric code valid for 5 minutes
+    now = datetime.now(tz=timezone.utc)
+    if not user.email_verification_code or user.email_verification_code_expiry < now:
+        user.email_verification_code = f"{secrets.randbelow(int(1e6)):06}"
+        user.email_verification_code_expiry = now + timedelta(minutes=5)
+        await RateLimitRecord.objects.filter(identifier=email, slug=EMAIL_VERIFICATION_ATTEMPT_SLUG).adelete()
+        await user.asave()
 
     user_subscription = await Subscription.objects.filter(user=user).afirst()
     if not user_subscription:
@@ -280,9 +286,22 @@ async def aget_user_validated_by_email_verification_code(code: str, email: str) 
     # Normalize the email address
     normalized_email, _ = normalize_email(email)
 
+    # Record attempt before checking code, so concurrent attempts are counted too.
+    # Attempts are cleared on success, so only failed attempts against the current code remain.
+    attempts = RateLimitRecord.objects.filter(identifier=normalized_email, slug=EMAIL_VERIFICATION_ATTEMPT_SLUG)
+    await RateLimitRecord.objects.acreate(identifier=normalized_email, slug=EMAIL_VERIFICATION_ATTEMPT_SLUG)
+    failed_attempts = await attempts.acount()
+
     # Check if verification code exists for the user
-    user = await KhojUser.objects.filter(email_verification_code=code, email=normalized_email).afirst()
+    user = None
+    if failed_attempts <= MAX_EMAIL_VERIFICATION_ATTEMPTS:
+        user = await KhojUser.objects.filter(email_verification_code=code, email=normalized_email).afirst()
     if not user:
+        # Invalidate the current code after too many failed attempts
+        if failed_attempts >= MAX_EMAIL_VERIFICATION_ATTEMPTS:
+            await KhojUser.objects.filter(email=normalized_email).aupdate(
+                email_verification_code=None, email_verification_code_expiry=None
+            )
         return None, False
 
     # Check if the code has expired
@@ -292,6 +311,7 @@ async def aget_user_validated_by_email_verification_code(code: str, email: str) 
     user.email_verification_code = None
     user.verified_email = True
     await user.asave()
+    await attempts.adelete()
 
     return user, False
 

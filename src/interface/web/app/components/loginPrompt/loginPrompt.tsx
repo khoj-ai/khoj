@@ -124,7 +124,7 @@ function EmailSignInContext({
         const verifyUrl = `/auth/magic?code=${encodeURIComponent(otp)}&email=${encodeURIComponent(email)}`;
 
         if (numFailures >= ALLOWED_OTP_ATTEMPTS) {
-            setOTPError("Too many failed attempts. Please try again tomorrow.");
+            setOTPError("Too many failed attempts. Please request a new code.");
             return;
         }
 
@@ -144,11 +144,8 @@ function EmailSignInContext({
                     setOTPError("Invalid OTP.");
                     setNumFailures(numFailures + 1);
                     if (numFailures + 1 >= ALLOWED_OTP_ATTEMPTS) {
-                        setOTPError("Too many failed attempts. Please try again tomorrow.");
+                        setOTPError("Too many failed attempts. Please request a new code.");
                     }
-                } else if (res.status === 429) {
-                    setOTPError("Too many failed attempts. Please try again tomorrow.");
-                    setNumFailures(ALLOWED_OTP_ATTEMPTS);
                 } else if (res.status === 403) {
                     setOTPError("OTP expired. Please request a new one.");
                 } else {
@@ -171,6 +168,8 @@ function EmailSignInContext({
             .then((res) => {
                 if (res.ok) {
                     setCheckEmail(true);
+                    setNumFailures(0);
+                    setOTPError("");
                     if (checkEmail) {
                         setRecheckEmail(true);
                     }

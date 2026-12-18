@@ -47,7 +47,6 @@ from khoj.database.adapters import (
     EntryAdapters,
     FileObjectAdapters,
     UserMemoryAdapters,
-    aget_user_by_email,
     create_khoj_token,
     get_default_search_model,
     get_khoj_tokens,
@@ -131,6 +130,7 @@ from khoj.utils.helpers import (
     is_web_search_enabled,
     log_telemetry,
     mode_descriptions_for_llm,
+    normalize_email,
     timer,
     tool_descriptions_for_llm,
     truncate_code_context,
@@ -2037,67 +2037,46 @@ class MagicLinkForm(BaseModel):
     email: EmailStr
 
 
-class EmailAttemptRateLimiter:
-    """Rate limiter for email attempts BEFORE get/create user with valid email address."""
+class RecordRateLimiter:
+    """Rate limit attempts by identifier, like email or IP address, before user is known."""
 
     def __init__(self, requests: int, window: int, slug: str):
         self.requests = requests
         self.window = window  # Window in seconds
         self.slug = slug
 
-    async def __call__(self, form: MagicLinkForm):
+    async def check(self, identifier: str):
         # Disable login rate limiting in debug mode
         if in_debug_mode():
             return
 
-        # Calculate the time window cutoff
+        # Count recent attempts for this identifier and slug
         cutoff = django_timezone.now() - timedelta(seconds=self.window)
-
-        # Count recent attempts for this email and slug
         count = await RateLimitRecord.objects.filter(
-            identifier=form.email, slug=self.slug, created_at__gte=cutoff
+            identifier=identifier, slug=self.slug, created_at__gte=cutoff
         ).acount()
 
         if count >= self.requests:
-            logger.warning(f"Email attempt rate limit exceeded for {form.email} (slug: {self.slug})")
-            raise HTTPException(
-                status_code=429, detail="Too many requests for your email address. Please wait before trying again."
-            )
+            logger.warning(f"Rate limit exceeded for {identifier} (slug: {self.slug})")
+            raise HTTPException(status_code=429, detail="Too many requests. Please wait before trying again.")
 
         # Record the current attempt
-        await RateLimitRecord.objects.acreate(identifier=form.email, slug=self.slug)
+        await RateLimitRecord.objects.acreate(identifier=identifier, slug=self.slug)
 
 
-class EmailVerificationApiRateLimiter:
-    """Rate limiter for actions AFTER user with valid email address is known to exist"""
+class EmailAttemptRateLimiter(RecordRateLimiter):
+    """Rate limit attempts by normalized email address"""
 
-    def __init__(self, requests: int, window: int, slug: str):
-        self.requests = requests
-        self.window = window  # Window in seconds
-        self.slug = slug
+    async def __call__(self, form: MagicLinkForm):
+        email, _ = normalize_email(form.email)
+        await self.check(email)
 
-    async def __call__(self, email: str = None):
-        # Disable login rate limiting in debug mode
-        if in_debug_mode():
-            return
 
-        user: KhojUser = await aget_user_by_email(email)
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found.")
+class IpAttemptRateLimiter(RecordRateLimiter):
+    """Rate limit attempts by client IP address"""
 
-        # Remove requests outside of the time window
-        cutoff = django_timezone.now() - timedelta(seconds=self.window)
-        count_requests = await UserRequests.objects.filter(user=user, created_at__gte=cutoff, slug=self.slug).acount()
-
-        # Check if the user has exceeded the rate limit
-        if count_requests >= self.requests:
-            logger.warning(
-                f"Rate limit: {count_requests}/{self.requests} requests not allowed in {self.window} seconds for email: {email}."
-            )
-            raise HTTPException(status_code=429, detail="Ran out of login attempts. Please wait before trying again.")
-
-        # Add the current request to the db
-        await UserRequests.objects.acreate(user=user, slug=self.slug)
+    async def __call__(self, request: Request):
+        await self.check(request.client.host if request.client else "unknown")
 
 
 class ApiUserRateLimiter:

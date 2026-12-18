@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from khoj.configure import configure_middleware, configure_routes
-from khoj.database.models import GoogleUser
+from khoj.database.adapters import MAX_EMAIL_VERIFICATION_ATTEMPTS
+from khoj.database.models import GoogleUser, KhojUser
 from khoj.utils import state
 
 
@@ -77,3 +78,60 @@ def test_google_callback_with_unknown_state_redirects_to_login(auth_client, goog
     assert response.status_code == 302
     assert response.headers["location"] == "/login"
     assert not GoogleUser.objects.exists()
+
+
+def request_magic_link(auth_client, email: str) -> str:
+    response = auth_client.post("/auth/magic", json={"email": email})
+    assert response.status_code == 200
+    return KhojUser.objects.get(email=email).email_verification_code
+
+
+@pytest.mark.django_db(transaction=True)
+def test_magic_link_wrong_code_returns_401_for_existing_and_unknown_email(auth_client):
+    # Arrange
+    code = request_magic_link(auth_client, "magic@example.com")
+    wrong_code = f"{(int(code) + 1) % 1_000_000:06}"
+
+    # Act & Assert
+    assert auth_client.get("/auth/magic", params={"code": wrong_code, "email": "magic@example.com"}).status_code == 401
+    assert auth_client.get("/auth/magic", params={"code": code, "email": "unknown@example.com"}).status_code == 401
+
+
+@pytest.mark.django_db(transaction=True)
+def test_magic_link_code_reused_on_resend_and_invalidated_after_failed_attempts(auth_client):
+    # Arrange
+    email, unnormalized_email = "magic@example.com", "Magic@Example.com"
+    code = request_magic_link(auth_client, email)
+    wrong_code = f"{(int(code) + 1) % 1_000_000:06}"
+
+    # Act & Assert: Resend reuses the unexpired code without extending its expiry
+    expiry = KhojUser.objects.get(email=email).email_verification_code_expiry
+    assert request_magic_link(auth_client, email) == code
+    assert KhojUser.objects.get(email=email).email_verification_code_expiry == expiry
+
+    # Act & Assert: Code is invalidated after max failed attempts
+    for _ in range(MAX_EMAIL_VERIFICATION_ATTEMPTS):
+        params = {"code": wrong_code, "email": unnormalized_email}
+        assert auth_client.get("/auth/magic", params=params).status_code == 401
+    assert auth_client.get("/auth/magic", params={"code": code, "email": email}).status_code == 401
+
+    # Act & Assert: Resend issues a new code that signs in the user
+    new_code = request_magic_link(auth_client, email)
+    response = auth_client.get("/auth/magic", params={"code": new_code, "email": email})
+    assert response.status_code == 307
+    assert auth_client.get("/api/v1/user").json()["email"] == email
+
+
+@pytest.mark.django_db(transaction=True)
+def test_magic_link_requests_are_rate_limited_by_ip(auth_client, monkeypatch):
+    # Arrange
+    monkeypatch.delenv("KHOJ_DEBUG", raising=False)
+    monkeypatch.setattr(state, "billing_enabled", False)
+    for i in range(20):
+        request_magic_link(auth_client, f"magic{i}@example.com")
+
+    # Act
+    response = auth_client.post("/auth/magic", json={"email": "magic-next@example.com"})
+
+    # Assert
+    assert response.status_code == 429
