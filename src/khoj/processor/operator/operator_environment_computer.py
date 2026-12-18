@@ -45,9 +45,7 @@ def _build_str_replace_command(file_path: str, old_str: str, new_str: str) -> st
         "    f.write(content.replace(old, new, 1))\n"
     )
     encoded_script = base64.b64encode(script.encode()).decode()
-    encoded_args = " ".join(
-        base64.b64encode(value.encode()).decode() for value in (file_path, old_str, new_str)
-    )
+    encoded_args = " ".join(base64.b64encode(value.encode()).decode() for value in (file_path, old_str, new_str))
     return f"python3 -c \"import base64; exec(base64.b64decode('{encoded_script}'))\" {encoded_args}"
 
 
