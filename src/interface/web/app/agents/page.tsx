@@ -229,7 +229,7 @@ export default function Agents() {
 
                     if (!selectedAgent) {
                         // See if the agent is accessible as a protected agent.
-                        fetch(`/api/agents/${agentSlug}`)
+                        fetch(`/api/agents/${encodeURIComponent(agentSlug)}`)
                             .then((res) => {
                                 if (res.status === 404) {
                                     throw new Error("Agent not found");
