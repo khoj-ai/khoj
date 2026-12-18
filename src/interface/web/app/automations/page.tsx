@@ -895,7 +895,7 @@ function metadataMap(ipLocationData: LocationData, authenticatedData: UserProfil
                     {authenticatedData.email}
                 </span>
             ) : null}
-            {ipLocationData && (
+            {ipLocationData?.city && (
                 <span className="rounded-lg text-sm border-secondary border p-1 flex items-center shadow-sm dark:bg-muted">
                     <MapPinSimple className="h-4 w-4 mr-2 inline text-purple-500" />
                     {ipLocationData
@@ -1079,7 +1079,7 @@ export default function Automations() {
                                             {authenticatedData.email}
                                         </span>
                                     ) : null}
-                                    {locationData && (
+                                    {locationData?.city && (
                                         <span className="rounded-lg text-sm border-secondary border p-1 flex items-center shadow-sm dark:bg-muted">
                                             <MapPinSimple className="h-4 w-4 mr-2 inline text-purple-500" />
                                             {locationData
