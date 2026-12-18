@@ -15,6 +15,12 @@ default_openai_chat_models = ["gpt-4o-mini", "gpt-4.1", "o3", "o4-mini"]
 default_gemini_chat_models = ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"]
 default_anthropic_chat_models = ["claude-sonnet-4-0", "claude-3-5-haiku-latest"]
 
+# Shared by the code tool description and the code generation prompt.
+e2b_sandbox_packages = (
+    "requests, matplotlib, pandas, numpy, scipy, bs4, sympy, einops, biopython, shapely, plotly and rdkit"
+)
+terrarium_sandbox_packages = "matplotlib, pandas, numpy, scipy, bs4 and sympy"
+
 empty_config = {
     "search-type": {
         "image": {"encoder": "sentence-transformers/clip-ViT-B-32", "model_directory": "~/.khoj/search/image/"},

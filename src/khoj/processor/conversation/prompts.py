@@ -1,5 +1,7 @@
 from langchain_core.prompts import PromptTemplate
 
+from khoj.utils import constants
+
 ## Personality
 ## --
 personality = PromptTemplate.from_template(
@@ -1010,12 +1012,12 @@ Code Execution Results:
 """.strip()
 )
 
-e2b_sandbox_context = """
-- The sandbox has access to only the standard library and the requests, matplotlib, pandas, numpy, scipy, bs4, sympy, einops, biopython, shapely, plotly and rdkit packages. The torch, catboost, tensorflow and tkinter packages are not available.
+e2b_sandbox_context = f"""
+- The sandbox has access to only the standard library and the {constants.e2b_sandbox_packages} packages. The torch, catboost, tensorflow and tkinter packages are not available.
 """.strip()
 
-terrarium_sandbox_context = """
-- The sandbox has access to only the standard library and the matplotlib, pandas, numpy, scipy, bs5 and sympy packages. The requests, torch, catboost, tensorflow, rdkit and tkinter packages are not available.
+terrarium_sandbox_context = f"""
+- The sandbox has access to only the standard library and the {constants.terrarium_sandbox_packages} packages. The requests, torch, catboost, tensorflow, rdkit and tkinter packages are not available.
 """.strip()
 
 operator_execution_context = PromptTemplate.from_template(
