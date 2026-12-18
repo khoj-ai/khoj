@@ -175,7 +175,7 @@ git clone https://github.com/khoj-ai/khoj && cd khoj
 This will start the Khoj server, and the database.
 
 ```shell
-docker-compose up -d
+docker compose up -d
 ```
 
 #### 4. Upgrade
@@ -183,7 +183,7 @@ docker-compose up -d
 If you've made changes to the codebase, you'll need to rebuild the Docker image before running the container again.
 
 ```shell
-docker-compose build --no-cache
+docker compose build --no-cache
 ```
 
 ## Update clients
