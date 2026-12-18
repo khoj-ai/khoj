@@ -6,6 +6,7 @@ import psutil
 import pytest
 from scipy.stats import linregress
 
+from khoj.processor.conversation import prompts
 from khoj.processor.embeddings import EmbeddingsModel
 from khoj.processor.tools.online_search import (
     parse_searxng_results,
@@ -162,3 +163,18 @@ def test_parse_searxng_results_skips_result_without_link():
 
     # Assert
     assert [result["title"] for result in results] == ["First", "Second"]
+
+
+@pytest.mark.parametrize(
+    "description, context, supports_requests",
+    [
+        (helpers.terrarium_tool_description, prompts.terrarium_sandbox_context, False),
+        (helpers.e2b_tool_description, prompts.e2b_sandbox_context, True),
+    ],
+    ids=["terrarium", "e2b"],
+)
+def test_sandbox_packages_match_code_writer(description, context, supports_requests):
+    packages = description.rsplit("Only ", 1)[1].split(" external packages", 1)[0]
+    assert f"standard library and the {packages} packages" in context
+    assert "bs4" in packages
+    assert ("requests" in packages) == supports_requests
