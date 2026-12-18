@@ -148,14 +148,8 @@ class MarkdownToEntries(TextToEntries):
         "Convert each Markdown entries into a dictionary"
         entries: List[Entry] = []
 
-        # Create a mapping from parsed entry to file info
-        entry_map: Dict[str, Tuple[str, int]] = {}
-        for entry_info in entry_to_file_map:
-            entry_content, raw_filename, start_line = entry_info
-            entry_map[entry_content] = (raw_filename, start_line)
-
-        for parsed_entry in parsed_entries:
-            raw_filename, start_line = entry_map[parsed_entry]
+        # Pair positionally, so identical sections keep their own file and line
+        for parsed_entry, (_, raw_filename, start_line) in zip(parsed_entries, entry_to_file_map, strict=True):
             calculated_line = start_line if start_line > 0 else 1
 
             # Check if raw_filename is a URL. If so, save it as is. If not, convert it to a Path.
