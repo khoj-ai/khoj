@@ -510,15 +510,17 @@ async def read_webpages_content(
     yield response
 
 
-async def scrape_webpage(url, scraper_type=None, api_key=None, api_url=None) -> str | None:
+async def scrape_webpage(url, scraper_type, api_key=None, api_url=None) -> str | None:
     if scraper_type == WebScraper.WebScraperType.FIRECRAWL:
         return await read_webpage_with_firecrawl(url, api_key, api_url)
     elif scraper_type == WebScraper.WebScraperType.OLOSTEP:
         return await read_webpage_with_olostep(url, api_key, api_url)
     elif scraper_type == WebScraper.WebScraperType.EXA:
         return await read_webpage_with_exa(url, api_key, api_url)
-    else:
+    elif scraper_type == WebScraper.WebScraperType.DIRECT:
         return await read_webpage_at_url(url)
+    else:
+        raise ValueError(f"Unsupported web scraper type: {scraper_type}")
 
 
 async def scrape_webpage_with_fallback(url: str) -> Optional[str]:

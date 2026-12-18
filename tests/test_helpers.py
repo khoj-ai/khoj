@@ -11,6 +11,7 @@ from khoj.processor.tools.online_search import (
     parse_searxng_results,
     read_webpage_at_url,
     read_webpage_with_olostep,
+    scrape_webpage,
 )
 from khoj.utils import helpers
 
@@ -101,6 +102,19 @@ async def test_reading_webpage():
         "An alarm sent from the area near the fire also failed to register at the courthouse where the fire watchmen were"
         in response
     )
+
+
+@pytest.mark.asyncio
+async def test_scrape_webpage_rejects_unsupported_scraper_type(monkeypatch):
+    # Arrange
+    async def read_webpage_at_url(url):
+        raise AssertionError("Should not read webpage")
+
+    monkeypatch.setattr("khoj.processor.tools.online_search.read_webpage_at_url", read_webpage_at_url)
+
+    # Act & Assert
+    with pytest.raises(ValueError):
+        await scrape_webpage("https://example.com", "Jina")
 
 
 @pytest.mark.skipif(os.getenv("OLOSTEP_API_KEY") is None, reason="OLOSTEP_API_KEY is not set")
