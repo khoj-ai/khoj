@@ -5,7 +5,7 @@ import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 ```
 
-By default, most of the instructions for self-hosting Khoj assume a single user, and so the default configuration is to run in anonymous mode. However, if you want to enable authentication, you can do so either with with [Magic Links](#using-magic-links) or [Google OAuth](#using-google-oauth) as shown below. This can be helpful to make Khoj securely accessible to you and your team.
+By default, most of the instructions for self-hosting Khoj assume a single user, and so the default configuration is to run in anonymous mode. However, if you want to enable authentication, you can do so with [Magic Links](#using-magic-links), [Google OAuth](#using-google-oauth) or your own [OpenID Connect provider](#using-openid-connect) as shown below. This can be helpful to make Khoj securely accessible to you and your team.
 
 :::tip[Note]
 Remove the `--anonymous-mode` flag from your khoj start up command or docker-compose file to enable authentication.
@@ -87,3 +87,17 @@ To implement this, you'll need to:
 3. Configure these environment variables: `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CLIENT_ID`. You can find these values in the Google cloud console, in the same place where you configured the authorized origins and redirect URIs.
 
 That's it! That should be all you have to do. Now, when you reload Khoj without `--anonymous-mode`, you should be able to use your Google account to sign in.
+
+## Using OpenID Connect
+You can let users sign in with any OpenID Connect (OIDC) provider, like Keycloak, Okta or Auth0.
+
+1. Create an OAuth2/OIDC client application in your identity provider with the redirect URI set to `https://<your-khoj-domain>/auth/redirect/oidc`.
+2. Configure these environment variables:
+
+    | Variable | Description |
+    |----------|-------------|
+    | `GENERIC_OAUTH_ISSUER` | Issuer URL of your provider. Khoj discovers its configuration from `<issuer>/.well-known/openid-configuration`. |
+    | `GENERIC_OAUTH_CLIENT_ID`, `GENERIC_OAUTH_CLIENT_SECRET` | Client credentials of the application you created. |
+    | `GENERIC_OAUTH_PROVIDER_NAME` | Name to show on the sign in button. Defaults to `SSO`. |
+
+Users are signed in to the Khoj account with the same email address. So Khoj only lets users sign in if your provider marks their email address as verified (via the `email_verified` claim).

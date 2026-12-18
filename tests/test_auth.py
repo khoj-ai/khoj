@@ -54,6 +54,23 @@ def google_oauth(monkeypatch):
 
     claims = {"sub": "google-sub", "azp": "client-id", "email": "google-user@example.com", "email_verified": True}
     fake_oauth_server(monkeypatch, oauth.google, claims)
+    return claims
+
+
+@pytest.fixture
+def generic_oauth(monkeypatch):
+    "Configure generic OpenID Connect provider with faked server responses"
+    from khoj.routers import auth
+
+    monkeypatch.setenv("GENERIC_OAUTH_ISSUER", "https://idp.example.com")
+    monkeypatch.setenv("GENERIC_OAUTH_CLIENT_ID", "client-id")
+    monkeypatch.setenv("GENERIC_OAUTH_CLIENT_SECRET", "client-secret")
+    client = auth.register_generic_oauth_provider()
+    monkeypatch.setattr(auth, "generic_oauth", client)
+
+    claims = {"sub": "oidc-sub", "email": "OIDC-User@example.com", "email_verified": True}
+    fake_oauth_server(monkeypatch, client, claims)
+    return claims
 
 
 @pytest.mark.django_db(transaction=True)
@@ -78,6 +95,39 @@ def test_google_callback_with_unknown_state_redirects_to_login(auth_client, goog
     assert response.status_code == 302
     assert response.headers["location"] == "/login"
     assert not GoogleUser.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_generic_oauth_login_signs_in_user_with_verified_email(auth_client, generic_oauth):
+    # Act
+    metadata = auth_client.get("/auth/oauth/metadata").json()
+    callback_url, callback_response = oauth_sign_in(auth_client, metadata["oidc"]["login_url"], next_path="/agents")
+
+    # Assert
+    assert metadata["oidc"] == {"name": "SSO", "login_url": "/auth/login/oidc"}
+    assert callback_url.path == "/auth/redirect/oidc"
+    assert callback_response.headers["location"] == "http://testserver/agents"
+    assert KhojUser.objects.get(email="oidc-user@example.com").verified_email
+    assert auth_client.get("/api/v1/user").json()["email"] == "oidc-user@example.com"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "provider_fixture, login_path", [("google_oauth", "/auth/login"), ("generic_oauth", "/auth/login/oidc")]
+)
+@pytest.mark.parametrize("email_verified", [False, "true", None])
+def test_oauth_login_requires_verified_email(auth_client, request, provider_fixture, login_path, email_verified):
+    # Arrange
+    claims = request.getfixturevalue(provider_fixture)
+    KhojUser.objects.create(username="existing", email=claims["email"].lower())
+    claims["email_verified"] = email_verified
+
+    # Act
+    _, callback_response = oauth_sign_in(auth_client, login_path)
+
+    # Assert
+    assert callback_response.headers["location"] == "/login"
+    assert auth_client.get("/api/v1/user").status_code == 403
 
 
 def request_magic_link(auth_client, email: str) -> str:

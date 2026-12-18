@@ -16,6 +16,7 @@ from khoj.app.settings import DISABLE_HTTPS, KHOJ_DOMAIN
 from khoj.database.adapters import (
     acreate_khoj_token,
     aget_or_create_user_by_email,
+    aget_or_create_verified_user_by_email,
     aget_user_validated_by_email_verification_code,
     delete_khoj_token,
     get_khoj_tokens,
@@ -36,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 auth_router = APIRouter()
 
+GOOGLE_OAUTH_PROVIDER = "google"
+GENERIC_OAUTH_PROVIDER = "oidc"
+GENERIC_OAUTH_PROVIDER_NAME = os.getenv("GENERIC_OAUTH_PROVIDER_NAME") or "SSO"
+
 
 def get_configured_base_url() -> str:
     scheme = "http" if DISABLE_HTTPS else "https"
@@ -47,17 +52,36 @@ def get_configured_base_url() -> str:
     return f"{scheme}://{configured_domain}/"
 
 
+def register_generic_oauth_provider():
+    "Register OpenID Connect provider configured via GENERIC_OAUTH_* env vars, if any"
+    issuer = os.getenv("GENERIC_OAUTH_ISSUER")
+    client_id = os.getenv("GENERIC_OAUTH_CLIENT_ID")
+    client_secret = os.getenv("GENERIC_OAUTH_CLIENT_SECRET")
+    if not (issuer and client_id and client_secret):
+        return None
+
+    return oauth.register(
+        name=GENERIC_OAUTH_PROVIDER,
+        client_id=client_id,
+        client_secret=client_secret,
+        server_metadata_url=f"{issuer.rstrip('/')}/.well-known/openid-configuration",
+        client_kwargs={"scope": "openid email profile"},
+    )
+
+
 if not state.anonymous_mode:
     missing_requirements = []
     from authlib.integrations.starlette_client import OAuth, OAuthError
     from google.auth.transport import requests as google_requests
     from google.oauth2 import id_token
 
-    if not is_user_email_enabled() and (
-        not os.environ.get("GOOGLE_CLIENT_ID") or not os.environ.get("GOOGLE_CLIENT_SECRET")
+    if (
+        not is_user_email_enabled()
+        and (not os.environ.get("GOOGLE_CLIENT_ID") or not os.environ.get("GOOGLE_CLIENT_SECRET"))
+        and not os.environ.get("GENERIC_OAUTH_ISSUER")
     ):
         missing_requirements += [
-            "Set your EMAIL_HOST, RESEND_API_KEY or GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as environment variables"
+            "Set your EMAIL_HOST, RESEND_API_KEY, GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET or GENERIC_OAUTH_* as environment variables"
         ]
     if missing_requirements:
         requirements_string = "\n   - " + "\n   - ".join(missing_requirements)
@@ -70,24 +94,39 @@ if not state.anonymous_mode:
 
     CONF_URL = "https://accounts.google.com/.well-known/openid-configuration"
     oauth.register(
-        name="google",
+        name=GOOGLE_OAUTH_PROVIDER,
         server_metadata_url=CONF_URL,
         client_kwargs={"scope": "openid email profile"},
         authorize_params={"prompt": "select_account"},
     )
+    generic_oauth = register_generic_oauth_provider()
 
 
-def get_oauth_callback_url(request: Request) -> str:
-    callback_url = str(request.url_for("auth"))
+def get_oauth_client(provider: str):
+    if provider == GOOGLE_OAUTH_PROVIDER:
+        return oauth.google
+    if provider == GENERIC_OAUTH_PROVIDER and generic_oauth:
+        return generic_oauth
+    raise HTTPException(status_code=404, detail="Unknown sign in provider")
+
+
+def get_oauth_callback_url(request: Request, provider: str) -> str:
+    # Google callback stays at /auth/redirect to match existing Google OAuth client configs
+    if provider == GOOGLE_OAUTH_PROVIDER:
+        callback_url = str(request.url_for("auth"))
+    else:
+        callback_url = str(request.url_for("auth", provider=provider))
     if not DISABLE_HTTPS:
         callback_url = callback_url.replace("http://", "https://", 1)
     return callback_url
 
 
 @auth_router.api_route("/login", methods=["GET", "POST"])
-async def login(request: Request):
+@auth_router.api_route("/login/{provider}", methods=["GET", "POST"])
+async def login(request: Request, provider: str = GOOGLE_OAUTH_PROVIDER):
+    client = get_oauth_client(provider)
     request.session["oauth_next_url"] = get_next_url(request)
-    return await oauth.google.authorize_redirect(request, get_oauth_callback_url(request))
+    return await client.authorize_redirect(request, get_oauth_callback_url(request, provider))
 
 
 @auth_router.post("/magic")
@@ -165,10 +204,20 @@ async def delete_token(request: Request, token: str):
     return await delete_khoj_token(user=request.user.object, token=token)
 
 
-async def sign_in_google_user(request: Request, idinfo: dict):
+def is_email_verified(claims: dict) -> bool:
+    "Check if the identity provider asserts the email address in its claims is verified"
+    return bool(claims.get("email")) and claims.get("email_verified") is True
+
+
+async def sign_in_google_user(request: Request, idinfo: dict) -> bool:
+    # Only link or create user by email address verified by Google
+    if not is_email_verified(idinfo):
+        logger.warning("Google sign in failed. Email address not verified by Google")
+        return False
+
     khoj_user = await get_or_create_user(idinfo)
     if not khoj_user:
-        return
+        return False
 
     request.session["user"] = dict(idinfo)
     if datetime.timedelta(minutes=3) > (datetime.datetime.now(datetime.timezone.utc) - khoj_user.date_joined):
@@ -180,6 +229,7 @@ async def sign_in_google_user(request: Request, idinfo: dict):
             metadata={"server_id": str(khoj_user.uuid)},
         )
         logger.log(logging.INFO, f"🥳 New User Created: {khoj_user.uuid}")
+    return True
 
 
 @auth_router.post("/redirect")
@@ -210,26 +260,62 @@ async def auth_post(request: Request):
         logger.warning(f"Failed to verify Google credential: {e}")
         return Response(status_code=401)
 
-    await sign_in_google_user(request, idinfo)
+    if not await sign_in_google_user(request, idinfo):
+        return Response(status_code=401)
     return RedirectResponse(url=next_url, status_code=HTTP_302_FOUND)
 
 
+async def sign_in_generic_oauth_user(request: Request, client, token: dict) -> bool:
+    claims = dict(token["userinfo"])
+    if "email" not in claims:
+        # Some providers only return email claims from their userinfo endpoint
+        userinfo = await client.userinfo(token=token)
+        if userinfo.get("sub") == claims.get("sub"):
+            claims.update(userinfo)
+
+    # Only link or create user by email address verified by the provider
+    if not is_email_verified(claims):
+        logger.warning(f"{GENERIC_OAUTH_PROVIDER_NAME} sign in failed. Email address not verified by provider")
+        return False
+
+    khoj_user, is_new = await aget_or_create_verified_user_by_email(claims["email"])
+    if not khoj_user:
+        return False
+
+    request.session["user"] = {"email": khoj_user.email}
+    if is_new:
+        update_telemetry_state(
+            request=request,
+            telemetry_type="api",
+            api="create_user__oidc",
+            metadata={"server_id": str(khoj_user.uuid)},
+        )
+        logger.log(logging.INFO, f"🥳 New User Created: {khoj_user.uuid}")
+    return True
+
+
 @auth_router.get("/redirect")
-async def auth(request: Request):
-    "Complete Google OAuth sign in started at /auth/login"
+@auth_router.get("/redirect/{provider}")
+async def auth(request: Request, provider: str = GOOGLE_OAUTH_PROVIDER):
+    "Complete OAuth sign in started at /auth/login"
+    client = get_oauth_client(provider)
     next_url = request.session.pop("oauth_next_url", "/")
     try:
-        token = await oauth.google.authorize_access_token(request)
+        token = await client.authorize_access_token(request)
     except OAuthError as e:
-        logger.warning(f"Google sign in failed: {e.error}")
+        logger.warning(f"{provider} sign in failed: {e.error}")
         return RedirectResponse(url="/login", status_code=HTTP_302_FOUND)
 
-    idinfo = token.get("userinfo")
-    if not idinfo:
-        logger.error("Missing id_token in Google OAuth response")
+    if not token.get("userinfo"):
+        logger.error(f"Missing id_token in {provider} OAuth response")
         return RedirectResponse(url="/login", status_code=HTTP_302_FOUND)
 
-    await sign_in_google_user(request, dict(idinfo))
+    if provider == GOOGLE_OAUTH_PROVIDER:
+        signed_in = await sign_in_google_user(request, dict(token["userinfo"]))
+    else:
+        signed_in = await sign_in_generic_oauth_user(request, client, token)
+    if not signed_in:
+        return RedirectResponse(url="/login", status_code=HTTP_302_FOUND)
     return RedirectResponse(url=next_url, status_code=HTTP_302_FOUND)
 
 
@@ -241,11 +327,18 @@ async def logout(request: Request):
 
 @auth_router.get("/oauth/metadata")
 async def oauth_metadata(request: Request):
-    redirect_uri = str(request.app.url_path_for("auth"))
-
-    return {
-        "google": {
+    "List configured OAuth sign in providers"
+    providers = {}
+    if os.environ.get("GOOGLE_CLIENT_ID"):
+        providers[GOOGLE_OAUTH_PROVIDER] = {
+            "name": "Google",
+            "login_url": str(request.app.url_path_for("login")),
             "client_id": os.environ.get("GOOGLE_CLIENT_ID"),
-            "redirect_uri": f"{redirect_uri}",
+            "redirect_uri": str(request.app.url_path_for("auth")),
         }
-    }
+    if generic_oauth:
+        providers[GENERIC_OAUTH_PROVIDER] = {
+            "name": GENERIC_OAUTH_PROVIDER_NAME,
+            "login_url": str(request.app.url_path_for("login", provider=GENERIC_OAUTH_PROVIDER)),
+        }
+    return providers

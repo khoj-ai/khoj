@@ -282,6 +282,24 @@ async def aget_or_create_user_by_email(input_email: str, check_deliverability=Fa
     return user, is_new
 
 
+async def aget_or_create_verified_user_by_email(input_email: str) -> tuple[Optional[KhojUser], bool]:
+    "Get or create user by email address verified by a trusted identity provider"
+    email, is_valid_email = normalize_email(input_email)
+    if not is_valid_email:
+        logger.error(f"Account creation failed. Invalid email address: {email}")
+        return None, False
+
+    user, is_new = await KhojUser.objects.aget_or_create(email=email, defaults={"username": email})
+    if not user.verified_email:
+        user.verified_email = True
+        await user.asave()
+
+    if not await Subscription.objects.filter(user=user).aexists():
+        await Subscription.objects.acreate(user=user, type=Subscription.Type.STANDARD)
+
+    return user, is_new
+
+
 async def aget_user_validated_by_email_verification_code(code: str, email: str) -> tuple[Optional[KhojUser], bool]:
     # Normalize the email address
     normalized_email, _ = normalize_email(email)

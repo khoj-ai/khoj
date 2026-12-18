@@ -11,6 +11,7 @@ import {
     LineVertical,
     PaperPlaneTilt,
     PencilSimple,
+    SignIn,
     Spinner,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -38,12 +39,20 @@ const fetcher = (url: string) => fetch(url).then((res) => res.json());
 const ALLOWED_OTP_ATTEMPTS = 5;
 
 interface Provider {
-    client_id: string;
-    redirect_uri: string;
+    name: string;
+    login_url: string;
+    client_id?: string;
+    redirect_uri?: string;
 }
 
 interface CredentialsData {
     [provider: string]: Provider;
+}
+
+function redirectToOAuthLogin(loginUrl: string) {
+    const nextUrl =
+        new URLSearchParams(window.location.search).get("next") ?? window.location.pathname;
+    window.location.href = `${loginUrl}?next=${encodeURIComponent(nextUrl)}`;
 }
 
 export default function LoginPrompt(props: LoginPromptProps) {
@@ -52,11 +61,8 @@ export default function LoginPrompt(props: LoginPromptProps) {
     const [useEmailSignIn, setUseEmailSignIn] = useState(false);
 
     const handleGoogleSignIn = () => {
-        if (!data?.google?.client_id) return;
-
-        const nextUrl =
-            new URLSearchParams(window.location.search).get("next") ?? window.location.pathname;
-        window.location.href = `/auth/login?next=${encodeURIComponent(nextUrl)}`;
+        if (!data?.google?.login_url) return;
+        redirectToOAuthLogin(data.google.login_url);
     };
 
     if (props.isMobileWidth) {
@@ -434,6 +440,19 @@ function MainSignInContext({
                     )}
                     Continue with Google
                 </Button>
+                {Object.entries(data ?? {})
+                    .filter(([id, provider]) => id !== "google" && provider?.login_url)
+                    .map(([id, provider]) => (
+                        <Button
+                            key={id}
+                            variant="outline"
+                            className="w-[300px] p-8 flex gap-2 items-center justify-center rounded-lg font-bold"
+                            onClick={() => redirectToOAuthLogin(provider.login_url)}
+                        >
+                            <SignIn className="h-6 w-6" />
+                            Continue with {provider.name}
+                        </Button>
+                    ))}
 
                 <Button
                     variant="outline"
