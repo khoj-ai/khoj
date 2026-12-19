@@ -183,13 +183,12 @@ class GithubToEntries(TextToEntries):
             raise ConnectionAbortedError("Github rate limit reached")
 
         content = "" if decode else b""
-        for chunk in response.iter_content(chunk_size=2048):
+        if decode:
+            # Decode the stream incrementally as UTF-8, so multi-byte characters split across chunks are not dropped
+            response.encoding = "utf-8"
+        for chunk in response.iter_content(chunk_size=2048, decode_unicode=decode):
             if chunk:
-                try:
-                    content += chunk.decode("utf-8") if decode else chunk
-                except Exception as e:
-                    logger.error(f"Unable to decode chunk from {file_url}")
-                    logger.error(e)
+                content += chunk
 
         return content
 
