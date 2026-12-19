@@ -119,6 +119,10 @@ async def text_to_image(
                 webp_image_bytes = generate_image_with_replicate(
                     image_prompt, text_to_image_config, text2image_model, image_shape
                 )
+            elif text_to_image_config.model_type == TextToImageModelConfig.ModelType.IMAGINEART:
+                webp_image_bytes = generate_image_with_imagineart(
+                    image_prompt, text_to_image_config, text2image_model, image_shape
+                )
             elif text_to_image_config.model_type == TextToImageModelConfig.ModelType.GOOGLE:
                 webp_image_bytes = generate_image_with_google(
                     image_prompt,
@@ -369,6 +373,83 @@ def generate_image_with_google(
 
     # Convert to webp for faster loading
     return convert_image_to_webp(image_bytes)
+
+
+def generate_image_with_imagineart(
+    improved_image_prompt: str,
+    text_to_image_config: TextToImageModelConfig,
+    text2image_model: str,
+    shape: ImageShape = ImageShape.SQUARE,
+):
+    """Generate image using the ImagineArt API.
+
+    ImagineArt generation is asynchronous: submit a job, poll its status
+    until it completes, then download the result. The returned image URL
+    is signed and temporary, so download it straight away and store the
+    bytes the same way as the other providers.
+    """
+    if not text_to_image_config.api_key:
+        raise ValueError("ImagineArt API key is not set for this text to image model")
+
+    # Convert shape to aspect ratio for ImagineArt
+    if shape == ImageShape.PORTRAIT:
+        aspect_ratio = "3:4"
+    elif shape == ImageShape.LANDSCAPE:
+        aspect_ratio = "4:3"
+    else:  # Square
+        aspect_ratio = "1:1"
+
+    headers = {
+        "Authorization": f"Bearer {text_to_image_config.api_key}",
+        "Content-Type": "application/json",
+    }
+
+    # Create image generation task on ImagineArt
+    create_response = requests.post(
+        "https://api.imagine.art/v1/image/generate",
+        headers=headers,
+        json={
+            "model": text2image_model,
+            "input": {
+                "prompt": improved_image_prompt,
+                "aspect_ratio": aspect_ratio,
+            },
+        },
+        timeout=30,
+    )
+    create_response.raise_for_status()
+    generation_id = (create_response.json().get("data") or {}).get("id")
+    if not generation_id:
+        raise requests.RequestException("ImagineArt did not return a generation id")
+
+    # Poll the image generation task for completion status
+    status_url = f"https://api.imagine.art/v1/generations/{generation_id}/status"
+    deadline = time.monotonic() + 300
+    while True:
+        status_response = requests.get(status_url, headers=headers, timeout=30)
+        # Polls count toward the rate limit; a 429 here means wait, not fail
+        if status_response.status_code != 429:
+            status_response.raise_for_status()
+            data = status_response.json().get("data") or {}
+            status = data.get("status")
+            if status == "completed":
+                break
+            if status in ["failed", "canceled", "cancelled"]:
+                raise requests.RequestException(
+                    f"Image generation failed with status: {status}, message: {data.get('error')}"
+                )
+        if time.monotonic() >= deadline:
+            raise requests.RequestException("Image generation timed out")
+        time.sleep(3)
+
+    # Get the generated image
+    images = data.get("images") or []
+    image_url = images[0].get("url") if images and isinstance(images[0], dict) else None
+    if not image_url:
+        raise requests.RequestException("ImagineArt did not return an image")
+    image_response = requests.get(image_url, timeout=60)
+    image_response.raise_for_status()
+    return convert_image_to_webp(image_response.content)
 
 
 def format_messages_for_gemini(
