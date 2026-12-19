@@ -1700,7 +1700,10 @@ async def send_message_to_model_wrapper(
         )
 
         try:
-            return send_message_to_model(
+            # The model clients are synchronous, so run the request off the event loop.
+            # Otherwise a slow model call blocks every other request handled by this worker.
+            return await asyncio.to_thread(
+                send_message_to_model,
                 chat_model=chat_model,
                 truncated_messages=truncated_messages,
                 response_type=response_type,
