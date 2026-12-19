@@ -11,7 +11,7 @@ from enum import Enum
 from io import BytesIO
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Union
 
-import httpx
+import httpx2
 import PIL.Image
 import pyjson5
 import requests
@@ -148,7 +148,7 @@ def is_retryable_exception(exception: BaseException) -> bool:
             return True
 
     # Network errors
-    if isinstance(exception, (httpx.TimeoutException, httpx.NetworkError)):
+    if isinstance(exception, (httpx2.TimeoutException, httpx2.NetworkError)):
         return True
 
     # Empty or no response by model over API results in ValueError

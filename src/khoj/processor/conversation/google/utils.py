@@ -7,7 +7,7 @@ from copy import deepcopy
 from time import perf_counter
 from typing import Any, AsyncGenerator, AsyncIterator, Dict, List
 
-import httpx
+import httpx2
 from google import genai
 from google.genai import errors as gerrors
 from google.genai import types as gtypes
@@ -120,7 +120,7 @@ def _is_retryable_error(exception: BaseException) -> bool:
     if isinstance(exception, (gerrors.APIError, gerrors.ClientError, GeminiRetryableClientError)):
         return exception.code in [429, 502, 503, 504]
     # client errors
-    if isinstance(exception, httpx.TimeoutException) or isinstance(exception, httpx.NetworkError):
+    if isinstance(exception, (httpx2.TimeoutException, httpx2.NetworkError)):
         return True
     # validation errors
     if isinstance(exception, ValueError):
@@ -225,7 +225,7 @@ def gemini_completion_with_backoff(
         tools=tools,
         seed=seed,
         top_p=0.95,
-        http_options=gtypes.HttpOptions(client_args={"timeout": httpx.Timeout(30.0, read=60.0)}),
+        http_options=gtypes.HttpOptions(client_args={"timeout": httpx2.Timeout(30.0, read=60.0)}),
     )
 
     try:
@@ -237,7 +237,8 @@ def gemini_completion_with_backoff(
             or response.candidates[0].content.parts is None
         ):
             raise ValueError("Failed to get response from model.")
-        raw_content = [part.model_dump() for part in response.candidates[0].content.parts]
+        # Dump parts as JSON to persist thought signatures with research iterations
+        raw_content = [part.model_dump(mode="json", exclude_none=True) for part in response.candidates[0].content.parts]
         if response.function_calls:
             function_calls = [
                 ToolCall(name=function_call.name, args=function_call.args, id=function_call.id).__dict__
@@ -345,7 +346,7 @@ async def gemini_chat_completion_with_backoff(
         stop_sequences=["Notes:\n["],
         safety_settings=SAFETY_SETTINGS,
         seed=seed,
-        http_options=gtypes.HttpOptions(async_client_args={"timeout": httpx.Timeout(30.0, read=60.0)}),
+        http_options=gtypes.HttpOptions(async_client_args={"timeout": httpx2.Timeout(30.0, read=60.0)}),
     )
 
     aggregated_response = ""

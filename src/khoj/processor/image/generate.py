@@ -439,5 +439,4 @@ def format_messages_for_gemini(
 
 def is_multimodal_model(model_name: str) -> bool:
     """Check if the model can see and generate images"""
-    multimodal_models = ["gemini-2.5-flash-image", "gemini-3-pro-image-preview"]
-    return model_name.lower() in multimodal_models
+    return model_name.lower().startswith("gemini")

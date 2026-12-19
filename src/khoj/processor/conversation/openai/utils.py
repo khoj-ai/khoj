@@ -7,7 +7,7 @@ from time import perf_counter
 from typing import AsyncGenerator, Dict, Generator, List, Literal, Optional, Union
 from urllib.parse import urlparse
 
-import httpx
+import httpx2
 import openai
 from langchain_core.messages.chat import ChatMessage
 from openai.lib._pydantic import _ensure_strict_json_schema
@@ -171,7 +171,7 @@ def completion_with_backoff(
         with client.beta.chat.completions.stream(
             messages=formatted_messages,  # type: ignore
             model=model_name,
-            timeout=httpx.Timeout(30, read=read_timeout),
+            timeout=httpx2.Timeout(30, read=read_timeout),
             **model_kwargs,
         ) as chat:
             for chunk in stream_processor(chat):
@@ -215,7 +215,7 @@ def completion_with_backoff(
         chunk = client.beta.chat.completions.parse(
             messages=formatted_messages,  # type: ignore
             model=model_name,
-            timeout=httpx.Timeout(30, read=read_timeout),
+            timeout=httpx2.Timeout(30, read=read_timeout),
             **model_kwargs,
         )
         aggregated_response = chunk.choices[0].message.content
@@ -373,7 +373,7 @@ async def chat_completion_with_backoff(
         model=model_name,
         stream=stream,
         temperature=temperature,
-        timeout=httpx.Timeout(30, read=read_timeout),
+        timeout=httpx2.Timeout(30, read=read_timeout),
         **model_kwargs,
     )
     if not stream:
@@ -502,14 +502,15 @@ def responses_completion_with_backoff(
         instructions=instructions,
         model=model_name,
         temperature=temperature,
-        timeout=httpx.Timeout(30, read=read_timeout),  # type: ignore
+        timeout=httpx2.Timeout(30, read=read_timeout),  # type: ignore
         store=False,
         **model_kwargs,
     )
     if not model_response or not isinstance(model_response, OpenAIResponse) or not model_response.output:
         raise ValueError(f"Empty response returned by {model_name}.")
 
-    raw_content = [item.model_dump() for item in model_response.output]
+    # Dump output items in API input format to pass back in multi-turn chats
+    raw_content = [item.model_dump(mode="json", by_alias=True, exclude_none=True) for item in model_response.output]
     aggregated_text = model_response.output_text
     thoughts = ""
     tool_calls: List[ToolCall] = []
@@ -621,7 +622,7 @@ async def responses_chat_completion_with_backoff(
         instructions=instructions,
         model=model_name,
         temperature=temperature,
-        timeout=httpx.Timeout(30, read=read_timeout),
+        timeout=httpx2.Timeout(30, read=read_timeout),
         **model_kwargs,
     ) as stream:  # type: ignore
         async for event in stream:  # type: ignore
@@ -739,17 +740,19 @@ def format_message_for_api(raw_messages: List[ChatMessage], model_name: str, api
     """
     Format messages to send to chat model served over OpenAI (compatible) API.
     """
-    formatted_messages = []
+    formatted_messages: List[dict] = []
     messages = deepcopy(raw_messages)
     for message in reversed(messages):  # Process in reverse to not mess up iterator when drop invalid messages
         # Handle tool call and tool result message types
         message_type = message.additional_kwargs.get("message_type")
         if message_type == "tool_call":
             if supports_responses_api(model_name, api_base_url):
-                for part in message.content:
-                    if "status" in part:
-                        part.pop("status")  # Drop unsupported tool call status field
-                formatted_messages.extend(message.content)
+                # Drop null and response-only status fields unsupported as input.
+                # Add parts in reverse as messages are formatted in reverse.
+                formatted_messages.extend(
+                    {key: value for key, value in part.items() if value is not None and key != "status"}
+                    for part in reversed(message.content)
+                )
                 continue
             # Convert tool_call to OpenAI function call format
             content = []
@@ -782,8 +785,8 @@ def format_message_for_api(raw_messages: List[ChatMessage], model_name: str, api
             continue
         if message_type == "tool_result":
             # Convert tool_result to OpenAI tool result format
-            # Each part is a result for a tool call
-            for part in message.content:
+            # Each part is a result for a tool call. Add in reverse as messages are formatted in reverse.
+            for part in reversed(message.content):
                 tool_call_id = part.get("id") or part.get("tool_use_id")
                 # Skip tool results without valid tool_call_id as OpenAI API requires string IDs
                 if not tool_call_id:

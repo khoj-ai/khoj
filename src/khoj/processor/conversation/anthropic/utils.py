@@ -52,12 +52,10 @@ def anthropic_completion_with_backoff(
     messages: list[ChatMessage],
     system_prompt: str,
     model_name: str,
-    temperature: float = 0.4,
     api_key: str | None = None,
     api_base_url: str | None = None,
     model_kwargs: dict | None = None,
     max_tokens: int | None = None,
-    response_type: str = "text",
     response_schema: BaseModel | None = None,
     tools: List[ToolDefinition] = None,
     deepthought: bool = False,
@@ -91,10 +89,6 @@ def anthropic_completion_with_backoff(
         model_kwargs["tools"] = [
             anthropic.types.ToolParam(name=tool.name, description=tool.description, input_schema=tool.schema)
         ]
-    elif response_type == "json_object" and not (is_reasoning_model(model_name) and deepthought):
-        # Prefill model response with '{' to make it output a valid JSON object. Not supported with extended thinking.
-        formatted_messages.append(anthropic.types.MessageParam(role="assistant", content="{"))
-        aggregated_response += "{"
 
     if system:
         model_kwargs["system"] = system
@@ -105,13 +99,10 @@ def anthropic_completion_with_backoff(
         model_kwargs["betas"] = ["context-management-2025-06-27"]
         model_kwargs["context_management"] = {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}
         max_tokens += MAX_REASONING_TOKENS_ANTHROPIC
-        # Temperature control not supported when using extended thinking
-        temperature = 1.0
 
     with client.beta.messages.stream(
         messages=formatted_messages,
         model=model_name,  # type: ignore
-        temperature=temperature,
         timeout=20,
         max_tokens=max_tokens,
         **(model_kwargs),
@@ -168,7 +159,6 @@ def anthropic_completion_with_backoff(
 
     # Save conversation trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, aggregated_response, tracer)
 
@@ -184,7 +174,6 @@ def anthropic_completion_with_backoff(
 async def anthropic_chat_completion_with_backoff(
     messages: list[ChatMessage],
     model_name: str | None,
-    temperature: float,
     api_key: str | None,
     api_base_url: str,
     system_prompt: str = "",
@@ -202,8 +191,6 @@ async def anthropic_chat_completion_with_backoff(
     if deepthought and is_reasoning_model(model_name):
         model_kwargs["thinking"] = {"type": "enabled", "budget_tokens": MAX_REASONING_TOKENS_ANTHROPIC}
         max_tokens += MAX_REASONING_TOKENS_ANTHROPIC
-        # Temperature control not supported when using extended thinking
-        temperature = 1.0
 
     formatted_messages, system = format_messages_for_anthropic(messages, system_prompt)
 
@@ -214,7 +201,6 @@ async def anthropic_chat_completion_with_backoff(
     async with client.messages.stream(
         messages=formatted_messages,
         model=model_name,  # type: ignore
-        temperature=temperature,
         system=system,
         timeout=20,
         max_tokens=max_tokens,
@@ -272,7 +258,6 @@ async def anthropic_chat_completion_with_backoff(
 
     # Save conversation trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, aggregated_response, tracer)
 
@@ -382,7 +367,7 @@ def format_messages_for_anthropic(raw_messages: list[ChatMessage], system_prompt
                 last_block["cache_control"] = {"type": "ephemeral"}
 
     formatted_messages: List[anthropic.types.MessageParam] = [
-        anthropic.types.MessageParam(role=message.role, content=message.content) for message in messages
+        {"role": message.role, "content": message.content} for message in messages
     ]
 
     return formatted_messages, system

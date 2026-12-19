@@ -36,7 +36,6 @@ def anthropic_send_message_to_model(
         model_name=model,
         api_key=api_key,
         api_base_url=api_base_url,
-        response_type=response_type,
         response_schema=response_schema,
         tools=tools,
         deepthought=deepthought,
@@ -63,7 +62,6 @@ async def converse_anthropic(
     async for chunk in anthropic_chat_completion_with_backoff(
         messages=messages,
         model_name=model,
-        temperature=0.2,
         api_key=api_key,
         api_base_url=api_base_url,
         deepthought=deepthought,

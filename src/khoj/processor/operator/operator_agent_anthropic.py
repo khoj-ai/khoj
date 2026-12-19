@@ -411,7 +411,6 @@ class AnthropicOperatorAgent(OperatorAgent):
         system_prompt: str,
         tools: list[dict] = [],
         headers: list[str] = [],
-        temperature: float = 1.0,
         max_tokens: int = 4096,
     ) -> list[BetaContentBlock]:
         client = get_anthropic_async_client(model.ai_model_api.api_key, model.ai_model_api.api_base_url)
@@ -434,7 +433,6 @@ class AnthropicOperatorAgent(OperatorAgent):
                 system=system,
                 thinking=thinking,
                 max_tokens=max_tokens,
-                temperature=temperature,
                 **kwargs,
             )
             response_content = response.content
@@ -453,7 +451,6 @@ class AnthropicOperatorAgent(OperatorAgent):
                 response.usage.cache_read_input_tokens,
                 response.usage.cache_creation_input_tokens,
             )
-        self.tracer["temperature"] = temperature
         return response_content
 
     async def _compress(self):
