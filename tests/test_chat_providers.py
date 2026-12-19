@@ -4,6 +4,7 @@ Test request parameters sent to and responses parsed from OpenAI, Anthropic and 
 Real provider SDK clients are used. Only their HTTP transport is faked.
 """
 
+import base64
 import json
 import re
 
@@ -32,7 +33,14 @@ from khoj.processor.conversation.openai.gpt import (
     converse_openai,
     openai_send_message_to_model,
 )
+from khoj.processor.conversation.utils import (
+    ResearchIteration,
+    ResponseWithThought,
+    construct_iteration_history,
+    generate_chatml_messages_with_context,
+)
 from khoj.routers.helpers import send_message_to_model
+from khoj.utils.helpers import ToolDefinition
 from tests.helpers import AiModelApiFactory, ChatModelFactory
 
 API_KEY = "test-api-key"
@@ -612,6 +620,148 @@ async def test_gemini_streams_thoughts_with_configured_thinking_level(model_api)
     assert not SAMPLING_PARAMS & generation_config.keys()
     assert text == "391"
     assert thought == "Multiply 17 by 23."
+
+
+# Multi-Turn Tool Use
+# ----------------------------------------------------------------------------------------------------------------
+LOOKUP_TOOL = ToolDefinition(
+    name="lookup",
+    description="Look up number stored under key.",
+    schema={"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]},
+)
+
+
+def research_with_tools(model_type: ChatModel.ModelType, tool_turns: int) -> ResponseWithThought:
+    """
+    Call model with lookup tool in a loop like research mode. Reply to model with result of each tool call.
+    Persist research iterations as JSON between turns like interrupted research runs.
+    """
+    chat_model = ChatModelFactory(
+        name="test-model", model_type=model_type, ai_model_api=AiModelApiFactory(api_key=API_KEY, api_base_url=None)
+    )
+    iterations: list[ResearchIteration] = []
+    for turn in range(tool_turns + 1):
+        history = construct_iteration_history(iterations, "Sum numbers under keys alpha, bravo and charlie.")
+        messages = generate_chatml_messages_with_context(
+            "", chat_history=history, system_message="Be terse.", model_type=model_type
+        )
+        response = send_message_to_model(chat_model, messages, "text", None, [LOOKUP_TOOL], tracer={})
+        if turn == tool_turns:
+            return response
+        for idx, call in enumerate(json.loads(response.text)):
+            iteration = ResearchIteration(
+                query=call,
+                summarizedResult=f"Number under {call['args']['key']}",
+                raw_response=response.raw_content if idx == 0 else None,
+            )
+            iterations.append(ResearchIteration(**json.loads(json.dumps(iteration.to_dict()))))
+
+
+def openai_function_call(call_id: str, key: str) -> dict:
+    return {
+        "type": "function_call",
+        "id": f"fc_{call_id}",
+        "call_id": call_id,
+        "name": "lookup",
+        "arguments": json.dumps({"key": key}),
+        "status": "completed",
+        "async": False,
+    }
+
+
+@pytest.mark.django_db
+def test_openai_responses_api_replays_reasoning_and_tool_calls_across_turns(model_api):
+    # Arrange
+    reasoning_2 = REASONING_ITEM | {"id": "rs_2"}
+    model_api.reply_json(
+        openai_response(
+            [REASONING_ITEM, openai_function_call("call_1", "alpha"), openai_function_call("call_2", "bravo")]
+        )
+    )
+    model_api.reply_json(openai_response([reasoning_2, openai_function_call("call_3", "charlie")]))
+    model_api.reply_json(openai_response([message_item("15")]))
+
+    # Act
+    response = research_with_tools(ChatModel.ModelType.OPENAI, tool_turns=2)
+
+    # Assert
+    # Replay output items in order, with aliased field names and without status rejected as input
+    replayed_call = {"type": "function_call", "name": "lookup", "async": False}
+    replayed_result = {"type": "function_call_output"}
+    assert model_api.body["input"][1:] == [
+        REASONING_ITEM,
+        replayed_call | {"id": "fc_call_1", "call_id": "call_1", "arguments": '{"key": "alpha"}'},
+        replayed_call | {"id": "fc_call_2", "call_id": "call_2", "arguments": '{"key": "bravo"}'},
+        replayed_result | {"call_id": "call_1", "output": "Number under alpha"},
+        replayed_result | {"call_id": "call_2", "output": "Number under bravo"},
+        reasoning_2,
+        replayed_call | {"id": "fc_call_3", "call_id": "call_3", "arguments": '{"key": "charlie"}'},
+        replayed_result | {"call_id": "call_3", "output": "Number under charlie"},
+    ]
+    assert response.text == "15"
+
+
+def anthropic_tool_use(call_id: str, key: str):
+    return (
+        {"type": "tool_use", "id": call_id, "name": "lookup", "input": {}},
+        [{"type": "input_json_delta", "partial_json": json.dumps({"key": key})}],
+    )
+
+
+@pytest.mark.django_db
+def test_anthropic_replays_thinking_and_tool_calls_across_turns(model_api):
+    # Arrange
+    model_api.reply_sse(
+        anthropic_events(
+            [THINKING_BLOCK, anthropic_tool_use("toolu_1", "alpha"), anthropic_tool_use("toolu_2", "bravo")]
+        ),
+        named=True,
+    )
+    model_api.reply_sse(anthropic_events([THINKING_BLOCK, anthropic_tool_use("toolu_3", "charlie")]), named=True)
+    model_api.reply_sse(anthropic_events([text_block("15")]), named=True)
+
+    # Act
+    response = research_with_tools(ChatModel.ModelType.ANTHROPIC, tool_turns=2)
+
+    # Assert
+    thinking = {"type": "thinking", "thinking": "Multiply 17 by 23.", "signature": "sig"}
+    tool_use = {"type": "tool_use", "name": "lookup"}
+    assert [message["content"] for message in model_api.body["messages"] if message["role"] == "assistant"] == [
+        [
+            thinking,
+            tool_use | {"id": "toolu_1", "input": {"key": "alpha"}},
+            tool_use | {"id": "toolu_2", "input": {"key": "bravo"}},
+        ],
+        [thinking, tool_use | {"id": "toolu_3", "input": {"key": "charlie"}}],
+    ]
+    assert response.text == "15"
+
+
+def gemini_function_call(call_id: str, key: str) -> dict:
+    signature = base64.b64encode(f"signature for {call_id}".encode()).decode()
+    return {"functionCall": {"id": call_id, "name": "lookup", "args": {"key": key}}, "thoughtSignature": signature}
+
+
+@pytest.mark.django_db
+def test_gemini_replays_thoughts_and_tool_calls_with_signatures_across_turns(model_api):
+    # Arrange
+    model_api.reply_json(
+        gemini_response(
+            [THOUGHT_PART, gemini_function_call("call_1", "alpha"), gemini_function_call("call_2", "bravo")]
+        )
+    )
+    model_api.reply_json(gemini_response([THOUGHT_PART, gemini_function_call("call_3", "charlie")]))
+    model_api.reply_json(gemini_response([{"text": "15"}]))
+
+    # Act
+    response = research_with_tools(ChatModel.ModelType.GOOGLE, tool_turns=2)
+
+    # Assert
+    assert [content["parts"] for content in model_api.body["contents"] if content["role"] == "model"] == [
+        [THOUGHT_PART, gemini_function_call("call_1", "alpha"), gemini_function_call("call_2", "bravo")],
+        [THOUGHT_PART, gemini_function_call("call_3", "charlie")],
+    ]
+    assert response.text == "15"
 
 
 # Chat Model Configuration
