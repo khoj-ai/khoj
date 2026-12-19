@@ -1,5 +1,6 @@
 import io
 import logging
+import os
 import tempfile
 import zipfile
 from typing import Dict, List, Tuple
@@ -96,8 +97,9 @@ class DocxToEntries(TextToEntries):
     @staticmethod
     def extract_text(docx_file):
         """Extract text from specified DOCX file"""
+        docx_entry_by_pages = []
+        tmp = None
         try:
-            docx_entry_by_pages = []
             # Check size before extraction. Zip reads are capped at the declared uncompressed size of each entry
             with zipfile.ZipFile(io.BytesIO(docx_file)) as docx_zip:
                 uncompressed_size = sum(entry.file_size for entry in docx_zip.infolist())
@@ -107,19 +109,25 @@ class DocxToEntries(TextToEntries):
                 )
                 return []
 
-            # Create temp file with .docx extension that gets auto-deleted
-            with tempfile.NamedTemporaryFile(suffix=".docx", delete=True) as tmp:
+            # Create temp file with .docx extension. Close it before loading as Windows can't reopen open files
+            with tempfile.NamedTemporaryFile(suffix=".docx", delete=False) as tmp:
                 tmp.write(docx_file)
                 tmp.flush()  # Ensure all data is written
 
-                # Load the content using Docx2txtLoader
-                loader = Docx2txtLoader(tmp.name)
-                docx_entries_per_file = loader.load()
+            # Load the content using Docx2txtLoader
+            loader = Docx2txtLoader(tmp.name)
+            docx_entries_per_file = loader.load()
 
-                # Convert the loaded entries into the desired format
-                docx_entry_by_pages = [page.page_content for page in docx_entries_per_file]
+            # Convert the loaded entries into the desired format
+            docx_entry_by_pages = [page.page_content for page in docx_entries_per_file]
         except Exception as e:
             logger.warning(f"Unable to extract text from file: {docx_file}")
             logger.warning(e, exc_info=True)
+        finally:
+            if tmp is not None:
+                try:
+                    os.unlink(tmp.name)
+                except OSError:
+                    pass
 
         return docx_entry_by_pages
