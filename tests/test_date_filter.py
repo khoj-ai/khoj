@@ -136,6 +136,24 @@ def test_get_date_filter_terms():
     assert dtrange_match == []
 
 
+def test_date_filter_defilter():
+    # Date filter at the start of query
+    assert DateFilter().defilter('dt>="last week" what changed in my project') == "what changed in my project"
+    # Query only contains a date filter
+    assert DateFilter().defilter('dt:"1984-01-01"') == ""
+    # Adjacent date filters
+    assert DateFilter().defilter('dt>="1984-01-01" dt<="1984-12-31" summarize my year') == "summarize my year"
+    # Date filter after punctuation
+    assert DateFilter().defilter('head,dt:"1984-01-01" tail') == "head, tail"
+    # Date filter in the middle and at the end of query
+    assert DateFilter().defilter('head dt:"1984-01-01" tail') == "head tail"
+    assert DateFilter().defilter('head dt:"1984-01-01"') == "head"
+    # No date filter specified in query
+    assert DateFilter().defilter("head tail") == "head tail"
+    # Unquoted text that looks like a date filter is left alone
+    assert DateFilter().defilter("head dt>1984 tail") == "head dt>1984 tail"
+
+
 def test_date_extraction():
     extracted_dates = DateFilter().extract_dates("")
     assert extracted_dates == [], "Expected to handle empty string"
