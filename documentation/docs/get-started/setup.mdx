@@ -271,9 +271,9 @@ Using Ollama? See the [Ollama Integration](/advanced/ollama) section for more cu
    - (Optional) Set the API base URL. It is only relevant if you're using another OpenAI-compatible proxy server like [Ollama](/advanced/ollama) or [LMStudio](/advanced/lmstudio).<br />
 ![example configuration for ai model api](/img/example_openai_processor_config.png)
 2. Create a new [chat model](http://localhost:42110/server/admin/database/chatmodel/add)
-    - Set the `chat-model` field to an [OpenAI chat model](https://platform.openai.com/docs/models). Example: `gpt-4o`.
+    - Set the `chat-model` field to an [OpenAI chat model](https://platform.openai.com/docs/models). Example: `gpt-6.2-sol`.
     - Make sure to set the `model-type` field to `OpenAI`.
-    - If your model supports vision, set the `vision enabled` field to `true`. This is currently only supported for OpenAI models with vision capabilities.
+    - If your model supports vision, set the `vision enabled` field to `true`.
     - The `tokenizer` and `max-prompt-size` fields are optional. Set them only if you're sure of the tokenizer or token limit for the model you're using. Contact us if you're unsure what to do here.<br />
 ![example configuration for chat model options](/img/example_chatmodel_option.png)
   </TabItem>
@@ -282,7 +282,7 @@ Using Ollama? See the [Ollama Integration](/advanced/ollama) section for more cu
    - Add your [Anthropic API key](https://console.anthropic.com/account/keys)
    - Give the configuration a friendly name like `Anthropic`. Do not configure the API base url.
 2. Create a new [chat model](http://localhost:42110/server/admin/database/chatmodel/add)
-    - Set the `chat-model` field to an [Anthropic chat model](https://docs.anthropic.com/en/docs/about-claude/models#model-names). Example: `claude-3-5-sonnet-20240620`.
+    - Set the `chat-model` field to an [Anthropic chat model](https://docs.anthropic.com/en/docs/about-claude/models#model-names). Example: `claude-sonnet-5-5`.
     - Set the `model-type` field to `Anthropic`.
     - Set the `ai model api` field to the Anthropic AI Model API you created in step 1.
   </TabItem>
@@ -291,7 +291,7 @@ Using Ollama? See the [Ollama Integration](/advanced/ollama) section for more cu
    - Add your [Gemini API key](https://aistudio.google.com/app/apikey)
    - Give the configuration a friendly name like `Gemini`. Do not configure the API base url.
 2. Create a new [chat model](http://localhost:42110/server/admin/database/chatmodel/add)
-    - Set the `chat-model` field to a [Google Gemini chat model](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/models#gemini-models). Example: `gemini-2.5-flash`.
+    - Set the `chat-model` field to a [Google Gemini chat model](https://cloud.google.com/vertex-ai/generative-ai/docs/learn/models#gemini-models). Example: `gemini-4-helium`.
     - Set the `model-type` field to `Google`.
     - Set the `ai model api` field to the Gemini AI Model API you created in step 1.
 
@@ -322,7 +322,7 @@ Khoj uses these chat model for all intermediate steps like intent detection, web
 
 :::info[Chat Model Fields]
  - The `tokenizer` and `max-prompt-size` fields are optional. Set them only if you're sure of the tokenizer or token limit for the model you're using. This improves context stuffing. Contact us if you're unsure what to do here.
- - Only tick the `vision enabled` field for OpenAI models with vision capabilities like gpt-4o. Vision capabilities in other chat models is not currently utilized.
+ - Only tick the `vision enabled` field for chat models with vision capabilities like `gpt-6.2-sol`, `claude-sonnet-5-5` or `gemini-4-helium`.
 :::
 
 ### Sync your Knowledge

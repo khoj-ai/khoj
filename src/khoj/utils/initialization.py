@@ -190,14 +190,13 @@ def initialization(interactive: bool = True):
         for chat_model in chat_models:
             default_max_tokens = model_to_prompt_size.get(chat_model)
             default_tokenizer = model_to_tokenizer.get(chat_model)
-            vision_enabled = vision_enabled and chat_model in supported_vision_models
 
             chat_model_options = {
                 "name": chat_model,
                 "friendly_name": chat_model,
                 "model_type": model_type,
                 "max_prompt_size": default_max_tokens,
-                "vision_enabled": vision_enabled,
+                "vision_enabled": vision_enabled and chat_model in supported_vision_models,
                 "tokenizer": default_tokenizer,
                 "ai_model_api": ai_model_api,
             }

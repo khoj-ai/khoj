@@ -231,13 +231,18 @@ async def operate_environment(
 
 def is_operator_model(model: str) -> ChatModel.ModelType | None:
     """Check if the model is an operator model."""
-    operator_models = {
-        "gpt-4o": ChatModel.ModelType.OPENAI,
-        "claude-3-7-sonnet": ChatModel.ModelType.ANTHROPIC,
-        "claude-sonnet-4": ChatModel.ModelType.ANTHROPIC,
-        "claude-opus-4": ChatModel.ModelType.ANTHROPIC,
+    if model.startswith("gpt-4o"):
+        return ChatModel.ModelType.OPENAI  # type: ignore[return-value]
+    # Claude models that support adaptive thinking and the computer_20251124 tool.
+    # Claude 5.5+ models only support the computer_toolset_20260801 tool.
+    anthropic_operator_models = {
+        "claude-sonnet-4-6",
+        "claude-opus-4-6",
+        "claude-opus-4-7",
+        "claude-opus-4-8",
+        "claude-sonnet-5",
+        "claude-opus-5",
     }
-    for operator_model in operator_models:
-        if model.startswith(operator_model):
-            return operator_models[operator_model]  # type: ignore[return-value]
+    if model in anthropic_operator_models:
+        return ChatModel.ModelType.ANTHROPIC  # type: ignore[return-value]
     return None

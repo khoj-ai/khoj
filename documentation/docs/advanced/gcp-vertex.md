@@ -15,10 +15,10 @@ Khoj can use Google's Gemini and Anthropic's Claude family of AI models from [Ve
    - **Name**: `Google Vertex` (or whatever friendly name you prefer).
    - **Api Key**: `base64 encoded json keyfile` from step 2.
    - **Api Base Url**: `https://{MODEL_GCP_REGION}-aiplatform.googleapis.com/v1/projects/{YOUR_GCP_PROJECT_ID}`
-     - MODEL_GCP_REGION: A region the AI model is available in. For example `us-east5` works for [Claude](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/use-claude#regions).
+     - MODEL_GCP_REGION: A region the AI model is available in. For example `global` works for [Claude](https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/use-claude#regions).
      - YOUR_GCP_PROJECT_ID: Get your project id from the [Google cloud dashboard](https://console.cloud.google.com/home/dashboard)
 4. Create a new [Chat Model](http://localhost:42110/server/admin/database/chatmodel/add) on your Khoj admin panel.
-   - **Name**: `claude-3-7-sonnet@20250219`. Any Claude or Gemini model on Vertex's Model Garden should work.
+   - **Name**: `claude-sonnet-5-5`. Any Claude or Gemini model on Vertex's Model Garden should work.
    - **Model Type**: `Anthropic` or `Google`
    - **Ai Model API**: *the Google Vertex Ai Model API you created in step 3*
    - **Max prompt size**: `60000` (replace with the max prompt size of your model)

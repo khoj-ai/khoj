@@ -74,7 +74,12 @@ model_to_prompt_size = {
     "gpt-5-2025-08-07": 120000,
     "gpt-5-mini-2025-08-07": 120000,
     "gpt-5-nano-2025-08-07": 120000,
+    "gpt-6-luna": 120000,
+    "gpt-6.2-sol": 120000,
+    "gpt-6.3-astra": 60000,
     # Google Models
+    "gemini-4-helium": 120000,
+    "gemini-4-neon": 120000,
     "gemini-3-pro-preview": 120000,
     "gemini-2.5-flash": 120000,
     "gemini-2.5-flash-lite": 120000,
@@ -94,6 +99,9 @@ model_to_prompt_size = {
     "claude-sonnet-4-20250514": 60000,
     "claude-opus-4-0": 60000,
     "claude-opus-4-20250514": 60000,
+    "claude-haiku-5-5": 60000,
+    "claude-sonnet-5-5": 60000,
+    "claude-opus-5-5": 60000,
 }
 model_to_tokenizer: Dict[str, str] = {}
 
@@ -687,7 +695,7 @@ def generate_chatml_messages_with_context(
     chat_history: list[ChatMessageModel] = [],
     system_message: str = None,
     # Model Config
-    model_name="gpt-4o-mini",
+    model_name="gpt-6-luna",
     model_type="",
     max_prompt_size=None,
     tokenizer_name=None,

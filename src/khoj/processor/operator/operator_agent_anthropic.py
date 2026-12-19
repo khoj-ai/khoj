@@ -517,31 +517,18 @@ class AnthropicOperatorAgent(OperatorAgent):
         return coord
 
     def model_default_tool(self, tool_type: Literal["computer", "editor", "terminal"]) -> dict[str, str]:
-        """Get the default tool of specified type for the given model."""
-        if self.vision_model.name.startswith("claude-3-7-sonnet"):
-            if tool_type == "computer":
-                return {"name": "computer", "type": "computer_20250124"}
-            elif tool_type == "editor":
-                return {"name": "str_replace_editor", "type": "text_editor_20250124"}
-            elif tool_type == "terminal":
-                return {"name": "bash", "type": "bash_20250124"}
-        elif self.vision_model.name.startswith("claude-sonnet-4") or self.vision_model.name.startswith("claude-opus-4"):
-            if tool_type == "computer":
-                return {"name": "computer", "type": "computer_20250124"}
-            elif tool_type == "editor":
-                return {"name": "str_replace_based_edit_tool", "type": "text_editor_20250728"}
-            elif tool_type == "terminal":
-                return {"name": "bash", "type": "bash_20250124"}
-        raise ValueError(f"Unsupported tool type for model '{self.vision_model.name}': {tool_type}")
+        """Get the default tool of specified type for the operator models."""
+        if tool_type == "computer":
+            return {"name": "computer", "type": "computer_20251124"}
+        elif tool_type == "editor":
+            return {"name": "str_replace_based_edit_tool", "type": "text_editor_20250728"}
+        elif tool_type == "terminal":
+            return {"name": "bash", "type": "bash_20250124"}
+        raise ValueError(f"Unsupported tool type: {tool_type}")
 
     def model_default_headers(self) -> list[str]:
-        """Get the default computer use headers for the given model."""
-        if self.vision_model.name.startswith("claude-3-7-sonnet"):
-            return ["computer-use-2025-01-24", "token-efficient-tools-2025-02-19"]
-        elif self.vision_model.name.startswith("claude-sonnet-4") or self.vision_model.name.startswith("claude-opus-4"):
-            return ["computer-use-2025-01-24"]
-        else:
-            return []
+        """Get the default computer use headers for the operator models."""
+        return ["computer-use-2025-11-24"]
 
     def get_instructions(self, environment_type: EnvironmentType, current_state: EnvState) -> str:
         """Return system instructions for the Anthropic operator."""

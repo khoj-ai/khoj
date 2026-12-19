@@ -47,7 +47,7 @@ async def converse_anthropic(
     # Query
     messages: List[ChatMessage],
     # Model
-    model: Optional[str] = "claude-3-7-sonnet-latest",
+    model: Optional[str] = "claude-sonnet-5-5",
     api_key: Optional[str] = None,
     api_base_url: Optional[str] = None,
     effort: Optional[str] = None,

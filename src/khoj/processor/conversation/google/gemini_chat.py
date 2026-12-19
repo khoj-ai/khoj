@@ -57,7 +57,7 @@ async def converse_gemini(
     # Query
     messages: List[ChatMessage],
     # Model
-    model: Optional[str] = "gemini-2.5-flash",
+    model: Optional[str] = "gemini-4-helium",
     api_key: Optional[str] = None,
     api_base_url: Optional[str] = None,
     effort: Optional[str] = None,

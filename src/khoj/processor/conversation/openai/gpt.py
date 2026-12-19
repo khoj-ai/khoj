@@ -95,7 +95,7 @@ async def converse_openai(
     # Query
     messages: List[ChatMessage],
     # Model
-    model: str = "gpt-4.1-mini",
+    model: str = "gpt-6-luna",
     api_key: Optional[str] = None,
     api_base_url: Optional[str] = None,
     effort: Optional[str] = None,
