@@ -42,11 +42,18 @@ logger = logging.getLogger(__name__)
 
 gemini_clients: Dict[str, genai.Client] = {}
 
-# Output tokens should be more than reasoning tokens.
-# This avoids premature response termination.
-MAX_OUTPUT_TOKENS_FOR_REASONING_GEMINI = 20000
-MAX_OUTPUT_TOKENS_FOR_STANDARD_GEMINI = 8000
-MAX_REASONING_TOKENS_GEMINI = 512
+# Output tokens include thinking tokens. Keep it high to avoid premature response termination.
+MAX_OUTPUT_TOKENS_GEMINI = 20000
+
+# Map reasoning effort to closest Gemini thinking level. Gemini 4 models always think.
+THINKING_LEVELS = {
+    "none": gtypes.ThinkingLevel.LOW,
+    "low": gtypes.ThinkingLevel.LOW,
+    "medium": gtypes.ThinkingLevel.MEDIUM,
+    "high": gtypes.ThinkingLevel.HIGH,
+    "xhigh": gtypes.ThinkingLevel.XHIGH,
+    "max": gtypes.ThinkingLevel.XHIGH,
+}
 
 SAFETY_SETTINGS = [
     gtypes.SafetySetting(
@@ -180,7 +187,7 @@ def gemini_completion_with_backoff(
     api_key=None,
     api_base_url: str = None,
     model_kwargs={},
-    deepthought=False,
+    effort=None,
     tracer={},
 ) -> ResponseWithThought:
     client = gemini_clients.get(api_key)
@@ -199,22 +206,11 @@ def gemini_completion_with_backoff(
     elif model_kwargs.get("response_schema"):
         response_schema = clean_response_schema(model_kwargs["response_schema"])
 
-    thinking_config = None
-    if deepthought and model_name.startswith("gemini-2.5"):
-        thinking_config = gtypes.ThinkingConfig(thinking_budget=MAX_REASONING_TOKENS_GEMINI, include_thoughts=True)
-    elif model_name.startswith("gemini-3"):
-        thinking_level = gtypes.ThinkingLevel.HIGH if deepthought else gtypes.ThinkingLevel.LOW
-        thinking_config = gtypes.ThinkingConfig(thinking_level=thinking_level, include_thoughts=True)
-
-    max_output_tokens = MAX_OUTPUT_TOKENS_FOR_STANDARD_GEMINI
-    if is_reasoning_model(model_name):
-        max_output_tokens = MAX_OUTPUT_TOKENS_FOR_REASONING_GEMINI
-
     seed = int(os.getenv("KHOJ_LLM_SEED")) if os.getenv("KHOJ_LLM_SEED") else None
     config = gtypes.GenerateContentConfig(
         system_instruction=system_instruction,
-        thinking_config=thinking_config,
-        max_output_tokens=max_output_tokens,
+        thinking_config=to_gemini_thinking_config(effort),
+        max_output_tokens=MAX_OUTPUT_TOKENS_GEMINI,
         safety_settings=SAFETY_SETTINGS,
         response_mime_type=model_kwargs.get("response_mime_type", "text/plain"),
         response_schema=response_schema,
@@ -307,7 +303,7 @@ async def gemini_chat_completion_with_backoff(
     api_base_url: str,
     system_prompt: str = "",
     model_kwargs=None,
-    deepthought=False,
+    effort=None,
     tracer: dict = {},
 ) -> AsyncGenerator[ResponseWithThought, None]:
     client = gemini_clients.get(api_key)
@@ -317,22 +313,11 @@ async def gemini_chat_completion_with_backoff(
 
     formatted_messages, system_instruction = format_messages_for_gemini(messages, system_prompt)
 
-    thinking_config = None
-    if deepthought and model_name.startswith("gemini-2.5"):
-        thinking_config = gtypes.ThinkingConfig(thinking_budget=MAX_REASONING_TOKENS_GEMINI, include_thoughts=True)
-    elif model_name.startswith("gemini-3"):
-        thinking_level = gtypes.ThinkingLevel.HIGH if deepthought else gtypes.ThinkingLevel.LOW
-        thinking_config = gtypes.ThinkingConfig(thinking_level=thinking_level, include_thoughts=True)
-
-    max_output_tokens = MAX_OUTPUT_TOKENS_FOR_STANDARD_GEMINI
-    if is_reasoning_model(model_name):
-        max_output_tokens = MAX_OUTPUT_TOKENS_FOR_REASONING_GEMINI
-
     seed = int(os.getenv("KHOJ_LLM_SEED")) if os.getenv("KHOJ_LLM_SEED") else None
     config = gtypes.GenerateContentConfig(
         system_instruction=system_instruction,
-        thinking_config=thinking_config,
-        max_output_tokens=max_output_tokens,
+        thinking_config=to_gemini_thinking_config(effort),
+        max_output_tokens=MAX_OUTPUT_TOKENS_GEMINI,
         safety_settings=SAFETY_SETTINGS,
         seed=seed,
         http_options=gtypes.HttpOptions(async_client_args={"timeout": httpx2.Timeout(30.0, read=60.0)}),
@@ -554,11 +539,12 @@ def clean_response_schema(response_schema: BaseModel) -> dict:
     return response_schema_dict
 
 
-def is_reasoning_model(model_name: str) -> bool:
+def to_gemini_thinking_config(effort: str | None = None) -> gtypes.ThinkingConfig:
     """
-    Check if the model is a reasoning model.
+    Include thoughts in response. Set thinking level, if reasoning effort configured.
+    Otherwise the model thinks at its default level.
     """
-    return model_name.startswith("gemini-2.5") or model_name.startswith("gemini-3")
+    return gtypes.ThinkingConfig(include_thoughts=True, thinking_level=THINKING_LEVELS.get(effort))
 
 
 def to_gemini_tools(tools: List[ToolDefinition]) -> List[gtypes.ToolDict] | None:

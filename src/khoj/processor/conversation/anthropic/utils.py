@@ -24,7 +24,6 @@ from khoj.processor.conversation.utils import (
 )
 from khoj.utils.helpers import (
     ToolDefinition,
-    create_tool_definition,
     get_anthropic_async_client,
     get_anthropic_client,
     get_chat_usage_metrics,
@@ -37,9 +36,8 @@ logger = logging.getLogger(__name__)
 anthropic_clients: Dict[str, anthropic.Anthropic | anthropic.AnthropicVertex] = {}
 anthropic_async_clients: Dict[str, anthropic.AsyncAnthropic | anthropic.AsyncAnthropicVertex] = {}
 
-DEFAULT_MAX_TOKENS_ANTHROPIC = 8000
-MAX_REASONING_TOKENS_ANTHROPIC = 12000
-REASONING_MODELS = ["claude-3-7", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4"]
+# Output tokens include thinking tokens
+DEFAULT_MAX_TOKENS_ANTHROPIC = 20000
 
 
 @retry(
@@ -58,7 +56,7 @@ def anthropic_completion_with_backoff(
     max_tokens: int | None = None,
     response_schema: BaseModel | None = None,
     tools: List[ToolDefinition] = None,
-    deepthought: bool = False,
+    effort: str | None = None,
     tracer: dict = {},
 ) -> ResponseWithThought:
     client = anthropic_clients.get(api_key)
@@ -85,26 +83,18 @@ def anthropic_completion_with_backoff(
         last_tool["cache_control"] = {"type": "ephemeral"}
         model_kwargs["tool_choice"] = {"type": "auto"}
     elif response_schema:
-        tool = create_tool_definition(response_schema)
-        model_kwargs["tools"] = [
-            anthropic.types.ToolParam(name=tool.name, description=tool.description, input_schema=tool.schema)
-        ]
+        model_kwargs["output_format"] = response_schema
 
     if system:
         model_kwargs["system"] = system
 
-    max_tokens = max_tokens or DEFAULT_MAX_TOKENS_ANTHROPIC
-    if deepthought and is_reasoning_model(model_name):
-        model_kwargs["thinking"] = {"type": "enabled", "budget_tokens": MAX_REASONING_TOKENS_ANTHROPIC}
-        model_kwargs["betas"] = ["context-management-2025-06-27"]
-        model_kwargs["context_management"] = {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}
-        max_tokens += MAX_REASONING_TOKENS_ANTHROPIC
+    model_kwargs.update(anthropic_thinking_kwargs(effort))
 
-    with client.beta.messages.stream(
+    with client.messages.stream(
         messages=formatted_messages,
         model=model_name,  # type: ignore
         timeout=20,
-        max_tokens=max_tokens,
+        max_tokens=max_tokens or DEFAULT_MAX_TOKENS_ANTHROPIC,
         **(model_kwargs),
     ) as stream:
         for chunk in stream:
@@ -136,12 +126,6 @@ def anthropic_completion_with_backoff(
                 thoughts = thoughts or aggregated_response
             # Json dump tool calls into aggregated response
             aggregated_response = json.dumps(tool_calls)
-    # If response schema is used, return the first tool call's input
-    elif response_schema:
-        for item in final_message.content:
-            if item.type == "tool_use":
-                aggregated_response = json.dumps(item.input)
-                break
 
     # Calculate cost of chat
     input_tokens = final_message.usage.input_tokens
@@ -177,7 +161,7 @@ async def anthropic_chat_completion_with_backoff(
     api_key: str | None,
     api_base_url: str,
     system_prompt: str = "",
-    deepthought: bool = False,
+    effort: str | None = None,
     model_kwargs: dict | None = None,
     tracer: dict = {},
 ) -> AsyncGenerator[ResponseWithThought, None]:
@@ -187,10 +171,7 @@ async def anthropic_chat_completion_with_backoff(
         anthropic_async_clients[api_key] = client
 
     model_kwargs = model_kwargs or dict()
-    max_tokens = DEFAULT_MAX_TOKENS_ANTHROPIC
-    if deepthought and is_reasoning_model(model_name):
-        model_kwargs["thinking"] = {"type": "enabled", "budget_tokens": MAX_REASONING_TOKENS_ANTHROPIC}
-        max_tokens += MAX_REASONING_TOKENS_ANTHROPIC
+    model_kwargs.update(anthropic_thinking_kwargs(effort))
 
     formatted_messages, system = format_messages_for_anthropic(messages, system_prompt)
 
@@ -203,7 +184,7 @@ async def anthropic_chat_completion_with_backoff(
         model=model_name,  # type: ignore
         system=system,
         timeout=20,
-        max_tokens=max_tokens,
+        max_tokens=DEFAULT_MAX_TOKENS_ANTHROPIC,
         **model_kwargs,
     ) as stream:
         async for chunk in stream:
@@ -373,5 +354,12 @@ def format_messages_for_anthropic(raw_messages: list[ChatMessage], system_prompt
     return formatted_messages, system
 
 
-def is_reasoning_model(model_name: str) -> bool:
-    return any(model_name.startswith(model) for model in REASONING_MODELS)
+def anthropic_thinking_kwargs(effort: str | None = None) -> dict:
+    """
+    Enable adaptive thinking with summarized thoughts. Set reasoning effort, if configured.
+    """
+    kwargs: dict = {"thinking": {"type": "adaptive", "display": "summarized"}}
+    if effort:
+        # Anthropic has no 'none' effort level. Use its lowest level instead.
+        kwargs["output_config"] = {"effort": "low" if effort == "none" else effort}
+    return kwargs

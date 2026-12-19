@@ -9,7 +9,10 @@ from typing import List, Literal, Optional, cast
 from anthropic.types.beta import BetaContentBlock, BetaTextBlock, BetaToolUseBlock
 
 from khoj.database.models import ChatModel
-from khoj.processor.conversation.anthropic.utils import is_reasoning_model
+from khoj.processor.conversation.anthropic.utils import (
+    DEFAULT_MAX_TOKENS_ANTHROPIC,
+    anthropic_thinking_kwargs,
+)
 from khoj.processor.conversation.utils import AgentMessage
 from khoj.processor.operator.operator_actions import (
     BackAction,
@@ -411,14 +414,10 @@ class AnthropicOperatorAgent(OperatorAgent):
         system_prompt: str,
         tools: list[dict] = [],
         headers: list[str] = [],
-        max_tokens: int = 4096,
     ) -> list[BetaContentBlock]:
         client = get_anthropic_async_client(model.ai_model_api.api_key, model.ai_model_api.api_base_url)
-        thinking: dict[str, str | int] = {"type": "disabled"}
         system = [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
-        kwargs: dict = {}
-        if is_reasoning_model(model.name):
-            thinking = {"type": "enabled", "budget_tokens": 1024}
+        kwargs: dict = anthropic_thinking_kwargs(model.default_effort)
         if headers:
             kwargs["betas"] = headers
         if tools:
@@ -431,8 +430,7 @@ class AnthropicOperatorAgent(OperatorAgent):
                 messages=messages_for_api,
                 model=model.name,
                 system=system,
-                thinking=thinking,
-                max_tokens=max_tokens,
+                max_tokens=DEFAULT_MAX_TOKENS_ANTHROPIC,
                 **kwargs,
             )
             response_content = response.content
@@ -480,7 +478,6 @@ class AnthropicOperatorAgent(OperatorAgent):
                 messages=messages_to_summarize + [summarize_message],
                 model=self.vision_model,
                 system_prompt=system_prompt,
-                max_tokens=8192,
             )
         except Exception as e:
             # create a response block with error message

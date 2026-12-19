@@ -97,7 +97,7 @@ def completion_with_backoff(
     model_name: str,
     openai_api_key=None,
     api_base_url: str | None = None,
-    deepthought: bool = False,
+    effort: str | None = None,
     model_kwargs: dict = {},
     tracer: dict = {},
 ) -> ResponseWithThought:
@@ -108,26 +108,16 @@ def completion_with_backoff(
         openai_clients[client_key] = client
 
     stream = not is_non_streaming_model(model_name, api_base_url)
-    stream_processor = default_stream_processor
     if stream:
         model_kwargs["stream_options"] = {"include_usage": True}
 
     model_kwargs["max_completion_tokens"] = model_kwargs.get("max_completion_tokens", MAX_COMPLETION_TOKENS)
+    if effort:
+        model_kwargs["reasoning_effort"] = effort
 
     formatted_messages = format_message_for_api(messages, model_name, api_base_url)
 
-    # Tune reasoning models arguments
-    if is_openai_reasoning_model(model_name, api_base_url):
-        reasoning_effort = "medium" if deepthought else "low"
-        model_kwargs["reasoning_effort"] = reasoning_effort
-    elif is_twitter_reasoning_model(model_name, api_base_url):
-        reasoning_effort = "high" if deepthought else "low"
-        model_kwargs["reasoning_effort"] = reasoning_effort
-        if model_name.startswith("grok-4"):
-            # Grok-4 models do not support reasoning_effort parameter
-            model_kwargs.pop("reasoning_effort", None)
-    elif model_name.startswith("deepseek-reasoner") or model_name.startswith("deepseek-chat"):
-        stream_processor = in_stream_thought_processor
+    if model_name.startswith("deepseek-reasoner") or model_name.startswith("deepseek-chat"):
         # Two successive messages cannot be from the same role. Should merge any back-to-back messages from the same role.
         # The first message should always be a user message (except system message).
         updated_messages: List[dict] = []
@@ -139,14 +129,6 @@ def completion_with_backoff(
             else:
                 updated_messages.append(message)
         formatted_messages = updated_messages
-    elif is_instream_thinking_model(model_name):
-        stream_processor = in_stream_thought_processor
-    elif is_qwen_style_reasoning_model(model_name, api_base_url):
-        stream_processor = in_stream_thought_processor
-        # Reasoning is enabled by default. Disable when deepthought is False.
-        # See https://qwenlm.github.io/blog/qwen3/#advanced-usages
-        if not deepthought:
-            add_qwen_no_think_tag(formatted_messages)
     elif is_groq_api(api_base_url):
         model_kwargs["service_tier"] = "auto"
 
@@ -166,7 +148,7 @@ def completion_with_backoff(
             timeout=httpx2.Timeout(30, read=read_timeout),
             **model_kwargs,
         ) as chat:
-            for chunk in stream_processor(chat):
+            for chunk in in_stream_thought_processor(chat):
                 if chunk.type == "content.delta":
                     aggregated_response += chunk.delta
                 elif chunk.type == "thought.delta":
@@ -280,7 +262,7 @@ async def chat_completion_with_backoff(
     model_name: str,
     openai_api_key=None,
     api_base_url=None,
-    deepthought=False,
+    effort: str | None = None,
     tracer: dict = {},
 ) -> AsyncGenerator[ResponseWithThought, None]:
     client_key = f"{openai_api_key}--{api_base_url}"
@@ -291,34 +273,22 @@ async def chat_completion_with_backoff(
 
     model_kwargs: dict = {}
     stream = not is_non_streaming_model(model_name, api_base_url)
-    stream_processor = astream_thought_processor
     if stream:
         model_kwargs["stream_options"] = {"include_usage": True}
     else:
         model_kwargs.pop("stream_options", None)
 
     model_kwargs["max_completion_tokens"] = model_kwargs.get("max_completion_tokens", MAX_COMPLETION_TOKENS)
+    if effort:
+        model_kwargs["reasoning_effort"] = effort
 
     formatted_messages = format_message_for_api(messages, model_name, api_base_url)
 
-    # Configure thinking for openai reasoning models
-    if is_openai_reasoning_model(model_name, api_base_url):
-        reasoning_effort = "medium" if deepthought else "low"
-        model_kwargs["reasoning_effort"] = reasoning_effort
-    elif is_twitter_reasoning_model(model_name, api_base_url):
-        reasoning_effort = "high" if deepthought else "low"
-        # Grok-4 models do not support reasoning_effort parameter
-        if not model_name.startswith("grok-4"):
-            model_kwargs["reasoning_effort"] = reasoning_effort
-    elif (
+    if (
         model_name.startswith("deepseek-chat")
         or model_name.startswith("deepseek-reasoner")
         or "deepseek-r1" in model_name.lower()
     ):
-        # Official Deepseek models and some inference APIs like vLLM return structured thinking output.
-        # Others like DeepInfra return it in response stream.
-        # Using the instream thought processor handles both cases, structured thoughts and in response thoughts.
-        stream_processor = ain_stream_thought_processor
         # Two successive messages cannot be from the same role. Should merge any back-to-back messages from the same role.
         # The first message should always be a user message (except system message).
         updated_messages: List[dict] = []
@@ -334,14 +304,6 @@ async def chat_completion_with_backoff(
             else:
                 updated_messages.append(message)
         formatted_messages = updated_messages
-    elif is_instream_thinking_model(model_name):
-        stream_processor = ain_stream_thought_processor
-    elif is_qwen_style_reasoning_model(model_name, api_base_url):
-        stream_processor = ain_stream_thought_processor
-        # Reasoning is enabled by default. Disable when deepthought is False.
-        # See https://qwenlm.github.io/blog/qwen3/#advanced-usages
-        if not deepthought:
-            add_qwen_no_think_tag(formatted_messages)
     elif is_groq_api(api_base_url):
         model_kwargs["service_tier"] = "auto"
 
@@ -368,13 +330,14 @@ async def chat_completion_with_backoff(
         final_chunk = response
         yield ResponseWithThought(text=aggregated_response)
     else:
-        async for chunk in stream_processor(response):
+        async for chunk in ain_stream_thought_processor(response):
             # Log the time taken to start response
             if not response_started:
                 response_started = True
                 logger.info(f"First response took: {perf_counter() - start_time:.3f} seconds")
-            # Keep track of the last chunk for usage data
-            final_chunk = chunk
+            # Keep track of the chunk with usage data
+            if chunk.usage:
+                final_chunk = chunk
             # Skip empty chunks
             if len(chunk.choices) == 0:
                 continue
@@ -436,7 +399,7 @@ def responses_completion_with_backoff(
     model_name: str,
     openai_api_key=None,
     api_base_url=None,
-    deepthought: bool = False,
+    effort: str | None = None,
     model_kwargs: dict = {},
     tracer: dict = {},
 ) -> ResponseWithThought:
@@ -463,13 +426,7 @@ def responses_completion_with_backoff(
     if instructions:
         model_kwargs["prompt_cache_key"] = f"{hashlib.md5(instructions[:500].encode()).hexdigest()}"
 
-    # Configure thinking for openai reasoning models
-    if is_openai_reasoning_model(model_name, api_base_url):
-        reasoning_effort = "medium" if deepthought else "low"
-        model_kwargs["reasoning"] = {"effort": reasoning_effort}
-        if is_openai_api(api_base_url):
-            model_kwargs["reasoning"]["summary"] = "auto"
-            model_kwargs["include"] = ["reasoning.encrypted_content"]
+    model_kwargs.update(responses_reasoning_kwargs(effort))
 
     read_timeout = 300 if is_local_api(api_base_url) else 60
 
@@ -548,7 +505,7 @@ async def responses_chat_completion_with_backoff(
     model_name: str,
     openai_api_key=None,
     api_base_url=None,
-    deepthought=False,  # Unused; parity with legacy signature
+    effort: str | None = None,
     tracer: dict = {},
 ) -> AsyncGenerator[ResponseWithThought, None]:
     """
@@ -569,13 +526,7 @@ async def responses_chat_completion_with_backoff(
         formatted_messages = formatted_messages[1:]
 
     model_kwargs: dict = {}
-    # Configure thinking for openai reasoning models
-    if is_openai_reasoning_model(model_name, api_base_url):
-        reasoning_effort = "medium" if deepthought else "low"
-        model_kwargs["reasoning"] = {"effort": reasoning_effort}
-        if is_openai_api(api_base_url):
-            model_kwargs["reasoning"]["summary"] = "auto"
-            model_kwargs["include"] = ["reasoning.encrypted_content"]
+    model_kwargs.update(responses_reasoning_kwargs(effort))
 
     read_timeout = 300 if is_local_api(api_base_url) else 60
 
@@ -600,10 +551,11 @@ async def responses_chat_completion_with_backoff(
                 if delta:
                     aggregated_text += delta
                     yield ResponseWithThought(text=delta)
-            elif et == "response.reasoning.delta":
-                delta = getattr(event, "delta", "")
-                if delta:
-                    yield ResponseWithThought(thought=delta)
+            elif et == "response.reasoning_summary_text.delta":
+                if event.delta:
+                    yield ResponseWithThought(thought=event.delta)
+            elif et == "response.reasoning_summary_part.done":
+                yield ResponseWithThought(thought="\n\n")
             elif et == "response.tool_call.created":
                 item = getattr(event, "item", None)
                 tool_id = (
@@ -689,6 +641,17 @@ async def responses_chat_completion_with_backoff(
             thoughts = tracer.pop("_responses_stream_text")
             trace_payload = thoughts
         commit_conversation_trace(messages, trace_payload, tracer)
+
+
+def responses_reasoning_kwargs(effort: str | None = None) -> dict:
+    """
+    Request reasoning summaries and encrypted reasoning from Responses API models.
+    Encrypted reasoning lets stateless (store=False) multi-turn calls pass back prior reasoning.
+    """
+    reasoning = {"summary": "auto"}
+    if effort:
+        reasoning["effort"] = effort
+    return {"reasoning": reasoning, "include": ["reasoning.encrypted_content"]}
 
 
 def get_structured_output_support(model_name: str, api_base_url: str = None) -> StructuredOutputSupport:
@@ -840,35 +803,12 @@ def supports_responses_api(model_name: str, api_base_url: str = None) -> bool:
     return is_openai_api(api_base_url)
 
 
-def is_openai_reasoning_model(model_name: str, api_base_url: str = None) -> bool:
-    """
-    Check if the model is an OpenAI reasoning model
-    """
-    return (
-        is_openai_api(api_base_url)
-        and (model_name.lower().startswith("o") or model_name.lower().startswith("gpt-5"))
-        or "gpt-oss" in model_name.lower()
-    )
-
-
 def is_non_streaming_model(model_name: str, api_base_url: str = None) -> bool:
     """
     Check if model response should not be streamed.
     """
     # Some OpenAI models requires biometrics to stream. Avoid streaming their responses.
     return model_name in ["o3", "o3-pro"] and is_openai_api(api_base_url)
-
-
-def is_twitter_reasoning_model(model_name: str, api_base_url: str = None) -> bool:
-    """
-    Check if the model is a Twitter reasoning model
-    """
-    reasoning_models = "grok-3-mini", "grok-4"
-    return (
-        any(prefix in model_name.lower() for prefix in reasoning_models)
-        and api_base_url is not None
-        and api_base_url.startswith("https://api.x.ai/v1")
-    )
 
 
 def is_cerebras_api(api_base_url: str | None = None) -> bool:
@@ -883,22 +823,6 @@ def is_groq_api(api_base_url: str | None = None) -> bool:
     Check if the model is served over the Groq API
     """
     return api_base_url is not None and api_base_url.startswith("https://api.groq.com")
-
-
-def is_instream_thinking_model(model_name: str) -> bool:
-    """
-    Check if the model uses in-stream thinking style, i.e., <think>...</think> in output
-    """
-    instream_thinking_model = ["kimi-k2-thinking", "minimax-m2", "minimax-m3"]
-    return any(prefix in model_name.lower() for prefix in instream_thinking_model)
-
-
-def is_qwen_style_reasoning_model(model_name: str, api_base_url: str | None = None) -> bool:
-    """
-    Check if the model is a Qwen style reasoning model
-    """
-    qwen_style_reason_model = ["qwen3", "smollm3"]
-    return any(prefix in model_name.lower() for prefix in qwen_style_reason_model) and api_base_url is not None
 
 
 def is_local_api(api_base_url: str) -> bool:
@@ -1113,17 +1037,12 @@ async def ain_stream_thought_processor(
     mode = "detect_start"
 
     async for chunk in astream_thought_processor(chat_stream):
-        if len(chunk.choices) == 0:
-            continue
-        if mode == "message":
-            # Message mode is terminal, so just yield chunks, no processing
+        # Message mode is terminal. Pass through chunks without content, like usage, structured thoughts, tool calls.
+        if mode == "message" or len(chunk.choices) == 0 or chunk.choices[0].delta.content is None:
             yield chunk
             continue
 
-        if chunk.choices[0].delta.content is None:
-            # If delta content is None, we can't process it, just yield the chunk
-            continue
-
+        content_chunk = chunk
         buf += chunk.choices[0].delta.content
 
         if mode == "detect_start":
@@ -1187,41 +1106,19 @@ async def ain_stream_thought_processor(
     # End of stream handling
     if buf:
         if mode == "thought":  # Stream ended before </think> was found
-            chunk.choices[0].delta.thought = buf
-            chunk.choices[0].delta.content = ""
-            yield chunk
+            content_chunk.choices[0].delta.thought = buf
+            content_chunk.choices[0].delta.content = ""
+            yield content_chunk
         elif mode == "detect_start":  # Stream ended before start tag could be confirmed/denied
             # If it wasn't a partial start tag, treat as message
             if not start_tag.startswith(buf):
-                chunk.choices[0].delta.content = buf
-                yield chunk
+                content_chunk.choices[0].delta.content = buf
+                yield content_chunk
             # else: discard partial <think>
         # If mode == "message", buffer should be empty due to logic above, but yield just in case
         elif mode == "message":
-            chunk.choices[0].delta.content = buf
-            yield chunk
-
-
-def add_qwen_no_think_tag(formatted_messages: List[dict]) -> None:
-    """
-    Add /no_think tag to the last message content if it is a user message.
-    This is used to disable reasoning in Qwen models when deepthought is False.
-    """
-    if len(formatted_messages) > 0 and formatted_messages[-1]["role"] == "user":
-        last_message = formatted_messages[-1]
-        if isinstance(last_message["content"], str):
-            # Append /no_think to the last message content
-            formatted_messages[-1]["content"] = last_message["content"] + " /no_think"
-        elif isinstance(last_message["content"], list) and len(last_message["content"]) > 0:
-            # Append /no_think to the last content part
-            if isinstance(last_message["content"][-1], str):
-                last_message["content"][-1] = last_message["content"][-1] + " /no_think"
-            else:
-                # Find last content part of type text and append /no_think to "text" part
-                for content_part in reversed(last_message["content"]):
-                    if isinstance(content_part, dict) and content_part.get("type") == "text":
-                        content_part["text"] += " /no_think"
-                        break
+            content_chunk.choices[0].delta.content = buf
+            yield content_chunk
 
 
 def to_openai_tools(tools: List[ToolDefinition], model: str, api_base_url: str | None = None) -> List[Dict] | None:

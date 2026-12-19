@@ -249,6 +249,7 @@ class ChatModelAdmin(unfold_admin.ModelAdmin):
         "name",
         "ai_model_api",
         "max_prompt_size",
+        "default_effort",
     )
     search_fields = ("id", "name", "ai_model_api__name")
 

@@ -421,7 +421,6 @@ async def apick_next_tool(
                 system_message=function_planning_prompt,
                 chat_history=chat_and_research_history,
                 tools=tools,
-                deepthought=True,
                 fast_model=False,
                 agent_chat_model=agent_chat_model,
                 user=user,

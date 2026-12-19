@@ -31,7 +31,7 @@ def openai_send_message_to_model(
     response_type="text",
     response_schema=None,
     tools: list[ToolDefinition] = None,
-    deepthought=False,
+    effort: str | None = None,
     api_base_url: str | None = None,
     tracer: dict = {},
 ):
@@ -75,7 +75,7 @@ def openai_send_message_to_model(
             model_name=model,
             openai_api_key=api_key,
             api_base_url=api_base_url,
-            deepthought=deepthought,
+            effort=effort,
             model_kwargs=model_kwargs,
             tracer=tracer,
         )
@@ -85,7 +85,7 @@ def openai_send_message_to_model(
             model_name=model,
             openai_api_key=api_key,
             api_base_url=api_base_url,
-            deepthought=deepthought,
+            effort=effort,
             model_kwargs=model_kwargs,
             tracer=tracer,
         )
@@ -98,7 +98,7 @@ async def converse_openai(
     model: str = "gpt-4.1-mini",
     api_key: Optional[str] = None,
     api_base_url: Optional[str] = None,
-    deepthought: Optional[bool] = False,
+    effort: Optional[str] = None,
     tracer: dict = {},
 ) -> AsyncGenerator[ResponseWithThought, None]:
     """
@@ -113,7 +113,7 @@ async def converse_openai(
             model_name=model,
             openai_api_key=api_key,
             api_base_url=api_base_url,
-            deepthought=deepthought,
+            effort=effort,
             tracer=tracer,
         ):
             yield chunk
@@ -124,7 +124,7 @@ async def converse_openai(
             model_name=model,
             openai_api_key=api_key,
             api_base_url=api_base_url,
-            deepthought=deepthought,
+            effort=effort,
             tracer=tracer,
         ):
             yield chunk

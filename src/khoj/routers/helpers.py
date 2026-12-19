@@ -1580,7 +1580,6 @@ def send_message_to_model(
     response_type: str,
     response_schema: BaseModel,
     tools: List[ToolDefinition],
-    deepthought: bool,
     tracer: dict,
 ) -> ResponseWithThought:
     """
@@ -1591,6 +1590,7 @@ def send_message_to_model(
     chat_model_name = chat_model.name
     api_key = chat_model.ai_model_api.api_key
     api_base_url = chat_model.ai_model_api.api_base_url
+    effort = chat_model.default_effort
 
     if model_type == ChatModel.ModelType.OPENAI:
         return openai_send_message_to_model(
@@ -1600,7 +1600,7 @@ def send_message_to_model(
             response_type=response_type,
             response_schema=response_schema,
             tools=tools,
-            deepthought=deepthought,
+            effort=effort,
             api_base_url=api_base_url,
             tracer=tracer,
         )
@@ -1612,7 +1612,7 @@ def send_message_to_model(
             response_type=response_type,
             response_schema=response_schema,
             tools=tools,
-            deepthought=deepthought,
+            effort=effort,
             api_base_url=api_base_url,
             tracer=tracer,
         )
@@ -1624,7 +1624,7 @@ def send_message_to_model(
             response_type=response_type,
             response_schema=response_schema,
             tools=tools,
-            deepthought=deepthought,
+            effort=effort,
             api_base_url=api_base_url,
             tracer=tracer,
         )
@@ -1645,7 +1645,6 @@ async def send_message_to_model_wrapper(
     response_type: str = "text",
     response_schema: BaseModel = None,
     tools: List[ToolDefinition] = None,
-    deepthought: bool = False,
     fast_model: Optional[bool] = None,
     agent_chat_model: ChatModel = None,
     # User
@@ -1706,7 +1705,6 @@ async def send_message_to_model_wrapper(
                 response_type=response_type,
                 response_schema=response_schema,
                 tools=tools,
-                deepthought=deepthought,
                 tracer=tracer,
             )
         except Exception as e:
@@ -1745,57 +1743,26 @@ def send_message_to_model_wrapper_sync(
         raise HTTPException(status_code=500, detail="Contact the server administrator to set a default chat model.")
 
     max_tokens = ConversationAdapters.get_max_context_size(chat_model, user)
-    chat_model_name = chat_model.name
-    model_type = chat_model.model_type
-    vision_available = chat_model.vision_enabled
-    api_key = chat_model.ai_model_api.api_key
-    api_base_url = chat_model.ai_model_api.api_base_url
-
     truncated_messages = generate_chatml_messages_with_context(
         user_message=message,
         query_files=query_files,
         query_images=query_images,
         chat_history=chat_history,
         system_message=system_message,
-        model_name=chat_model_name,
-        model_type=model_type,
+        model_name=chat_model.name,
+        model_type=chat_model.model_type,
         max_prompt_size=max_tokens,
-        vision_enabled=vision_available,
+        vision_enabled=chat_model.vision_enabled,
     )
 
-    if model_type == ChatModel.ModelType.OPENAI:
-        return openai_send_message_to_model(
-            messages=truncated_messages,
-            api_key=api_key,
-            api_base_url=api_base_url,
-            model=chat_model_name,
-            response_type=response_type,
-            response_schema=response_schema,
-            tracer=tracer,
-        )
-
-    elif model_type == ChatModel.ModelType.ANTHROPIC:
-        return anthropic_send_message_to_model(
-            messages=truncated_messages,
-            api_key=api_key,
-            api_base_url=api_base_url,
-            model=chat_model_name,
-            response_type=response_type,
-            tracer=tracer,
-        )
-
-    elif model_type == ChatModel.ModelType.GOOGLE:
-        return gemini_send_message_to_model(
-            messages=truncated_messages,
-            api_key=api_key,
-            api_base_url=api_base_url,
-            model=chat_model_name,
-            response_type=response_type,
-            response_schema=response_schema,
-            tracer=tracer,
-        )
-    else:
-        raise HTTPException(status_code=500, detail="Invalid conversation config")
+    return send_message_to_model(
+        chat_model=chat_model,
+        truncated_messages=truncated_messages,
+        response_type=response_type,
+        response_schema=response_schema,
+        tools=None,
+        tracer=tracer,
+    )
 
 
 def build_conversation_context(
@@ -1927,7 +1894,6 @@ async def agenerate_chat_response(
 
     try:
         query_to_run = q
-        deepthought = False
         if research_results:
             compiled_research = "".join([r.summarizedResult for r in research_results if r.summarizedResult])
             if compiled_research:
@@ -1936,7 +1902,6 @@ async def agenerate_chat_response(
             online_results = {}
             code_results = {}
             operator_results = []
-            deepthought = True
 
         chat_model = await ConversationAdapters.aget_valid_chat_model(user, conversation, is_subscribed)
         max_prompt_size = await ConversationAdapters.aget_max_context_size(chat_model, user)
@@ -1981,7 +1946,7 @@ async def agenerate_chat_response(
                 model=chat_model_name,
                 api_key=api_key,
                 api_base_url=openai_chat_config.api_base_url,
-                deepthought=deepthought,
+                effort=chat_model.default_effort,
                 tracer=tracer,
             )
 
@@ -1995,7 +1960,7 @@ async def agenerate_chat_response(
                 model=chat_model.name,
                 api_key=api_key,
                 api_base_url=api_base_url,
-                deepthought=deepthought,
+                effort=chat_model.default_effort,
                 tracer=tracer,
             )
         elif chat_model.model_type == ChatModel.ModelType.GOOGLE:
@@ -2008,7 +1973,7 @@ async def agenerate_chat_response(
                 model=chat_model.name,
                 api_key=api_key,
                 api_base_url=api_base_url,
-                deepthought=deepthought,
+                effort=chat_model.default_effort,
                 tracer=tracer,
             )
 

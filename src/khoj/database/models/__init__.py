@@ -223,6 +223,14 @@ class ChatModel(DbBaseModel):
         ANTHROPIC = "anthropic"
         GOOGLE = "google"
 
+    class ReasoningEffort(models.TextChoices):
+        NONE = "none"
+        LOW = "low"
+        MEDIUM = "medium"
+        HIGH = "high"
+        XHIGH = "xhigh", "Extra high"
+        MAX = "max"
+
     max_prompt_size = models.IntegerField(default=None, null=True, blank=True)
     subscribed_max_prompt_size = models.IntegerField(default=None, null=True, blank=True)
     tokenizer = models.CharField(max_length=200, default=None, null=True, blank=True)
@@ -234,6 +242,14 @@ class ChatModel(DbBaseModel):
     ai_model_api = models.ForeignKey(AiModelApi, on_delete=models.CASCADE, default=None, null=True, blank=True)
     description = models.TextField(default=None, null=True, blank=True)
     strengths = models.TextField(default=None, null=True, blank=True)
+    default_effort = models.CharField(
+        max_length=20,
+        choices=ReasoningEffort.choices,
+        default=None,
+        null=True,
+        blank=True,
+        help_text="Reasoning effort to use with this model. Leave blank to use the model provider's default.",
+    )
 
     def __str__(self):
         return self.friendly_name or self.name
