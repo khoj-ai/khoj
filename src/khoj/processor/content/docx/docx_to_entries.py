@@ -1,4 +1,5 @@
 import logging
+import os
 import tempfile
 from typing import Dict, List, Tuple
 
@@ -91,21 +92,32 @@ class DocxToEntries(TextToEntries):
     @staticmethod
     def extract_text(docx_file):
         """Extract text from specified DOCX file"""
+        docx_entry_by_pages = []
+        tmp = None
         try:
-            docx_entry_by_pages = []
-            # Create temp file with .docx extension that gets auto-deleted
-            with tempfile.NamedTemporaryFile(suffix=".docx", delete=True) as tmp:
+            # Create temp file with .docx extension
+            # Close the handle before the loader opens the path: on Windows a
+            # file that is still open for writing cannot be reopened
+            # (PermissionError / WinError 32). It is removed in the finally block.
+            with tempfile.NamedTemporaryFile(suffix=".docx", delete=False) as tmp:
                 tmp.write(docx_file)
                 tmp.flush()  # Ensure all data is written
 
-                # Load the content using Docx2txtLoader
-                loader = Docx2txtLoader(tmp.name)
-                docx_entries_per_file = loader.load()
+            # Load the content using Docx2txtLoader
+            loader = Docx2txtLoader(tmp.name)
+            docx_entries_per_file = loader.load()
 
-                # Convert the loaded entries into the desired format
-                docx_entry_by_pages = [page.page_content for page in docx_entries_per_file]
+            # Convert the loaded entries into the desired format
+            docx_entry_by_pages = [page.page_content for page in docx_entries_per_file]
         except Exception as e:
             logger.warning(f"Unable to extract text from file: {docx_file}")
             logger.warning(e, exc_info=True)
+        finally:
+            if tmp is not None:
+                # Best-effort cleanup; do not mask the extraction result
+                try:
+                    os.unlink(tmp.name)
+                except OSError:
+                    pass
 
         return docx_entry_by_pages
