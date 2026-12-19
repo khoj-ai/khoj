@@ -1,15 +1,15 @@
 name: "🪲 Bug Report"
 description: "Use this template to report a bug."
-labels: ["fix"]
+labels: ["fix", "triage"]
 body:
     - type: "markdown"
       attributes:
           value: |
               > [!IMPORTANT]
-              > To save time for both you and us, try follow these guidelines before submitting a new issue:
-              > 1. Check if there is an existing issue tracking your bug on our Github.
-              > 2. When unsure if your issue is an actual bug, first discuss it on a [Github discussion](https://github.com/khoj-ai/khoj/discussions/new?category=q-a) or the **#bugs** channel of our [Discord server](https://discord.gg/b6gUdpKr).
-              > These steps avoid opening issues which are duplicate or not actual bugs.
+              > To save time for both you and us, please follow these guidelines before submitting a new issue:
+              > 1. Check if there is an existing issue tracking your bug on our GitHub.
+              > 2. When unsure if your issue is an actual bug, first discuss it on a [GitHub discussion](https://github.com/khoj-ai/khoj/discussions/new?category=q-a) or our [Discord server](https://discord.gg/BDgyabRM6e).
+              > 3. **Wait for triage before opening a PR.** New issues start with the `triage` label; PRs against untriaged issues are automatically closed. See [CONTRIBUTING.md](https://github.com/khoj-ai/khoj/blob/master/CONTRIBUTING.md).
 
     - type: "checkboxes"
       id: "server"
@@ -73,6 +73,14 @@ body:
           description: "Use `/help` command on the chat page to find the server version.\n
                         If using the cloud service, you can input, latest.\n
                         If self-hosting - please make sure to run the latest version of Khoj before reporting any issues as it may have already been fixed."
+      validations:
+          required: true
+
+    - type: "textarea"
+      id: "impact"
+      attributes:
+          label: "How did this affect your use of Khoj?"
+          description: "What were you doing in Khoj when you ran into this, and how did it affect your workflow? We prioritize bugs encountered while actually using Khoj over static source reading or automated scans."
       validations:
           required: true
 
@@ -142,3 +150,15 @@ body:
                         This will help to keep history of why this bug exists."
       validations:
           required: false
+
+    - type: "checkboxes"
+      id: "checks"
+      attributes:
+          label: "Confirmation"
+          options:
+              - label: "I searched existing issues and this is not a duplicate."
+                required: true
+              - label: "I encountered this bug while actually using Khoj (not via static source reading or an automated scanner)."
+                required: true
+              - label: "I understand I should wait for this bug to be triaged (the `triage` label removed) before opening a PR."
+                required: true

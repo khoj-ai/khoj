@@ -1,16 +1,14 @@
 name: "🙋 Feature Request"
 description: "Use this template to request new feature or suggest an idea for Khoj"
-labels: ["upgrade"]
+labels: ["new", "triage"]
 body:
     - type: "markdown"
       attributes:
           value: |
               > [!IMPORTANT]
-              > To save time for both you and us, try follow these guidelines before submitting a feature request:
-              > 1. Check if there is an existing feature request that is similar to your on our Github.
-              > 2. We encourage you to first discuss your idea on a [Github discussion](https://github.com/khoj-ai/khoj/discussions/categories/ideas) or the **#ideas** channel of our [Discord server](https://discord.gg/b6gUdpKr).
-              > This step helps in understanding the new feature and determining if it's can be implemented at all.
-              Only proceed with this report if your idea was approved after the GitHub/Discord discussion.
+              > **Open this request and wait for it to be triaged before writing any code.** Once a maintainer accepts it (the `triage` label is removed), anyone may open a PR unless the issue is assigned to someone else. Pull requests against untriaged issues are automatically closed — see [CONTRIBUTING.md](https://github.com/khoj-ai/khoj/blob/master/CONTRIBUTING.md).
+              >
+              > Before filing, please check [existing issues](https://github.com/khoj-ai/khoj/issues?q=is%3Aissue), [GitHub Discussions](https://github.com/khoj-ai/khoj/discussions/categories/ideas), or [Discord](https://discord.gg/BDgyabRM6e).
 
     - type: "textarea"
       id: "description"
@@ -52,3 +50,13 @@ body:
                         This will help to keep history of why this feature request exists."
       validations:
           required: false
+
+    - type: "checkboxes"
+      id: "checks"
+      attributes:
+          label: "Confirmation"
+          options:
+              - label: "I searched existing issues and this is not a duplicate."
+                required: true
+              - label: "I understand I should wait for this request to be triaged (the `triage` label removed) before opening a PR."
+                required: true

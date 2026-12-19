@@ -1,0 +1,37 @@
+name: auto-triage
+
+# Ensures every newly opened issue representing PR-able work starts gated with the
+# `triage` label, even if opened via the API or `gh issue create` bypassing issue forms.
+# Questions are excluded since they are not PR-able work. See CONTRIBUTING.md.
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  add-triage-label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add triage label if missing
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const labels = context.payload.issue.labels.map(l => l.name);
+            if (labels.includes('triage')) {
+              core.info('Issue already has the triage label; nothing to do.');
+              return;
+            }
+            if (labels.includes('question')) {
+              core.info('Question issue; not subject to the contribution gate.');
+              return;
+            }
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.issue.number,
+              labels: ['triage'],
+            });
+            core.info('Added triage label to issue #' + context.payload.issue.number);

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 Contributing Guide
+    url: https://github.com/khoj-ai/khoj/blob/master/CONTRIBUTING.md
+    about: Read this before opening a pull request — code changes require a triaged issue first.
+  - name: 💬 GitHub Discussions
+    url: https://github.com/khoj-ai/khoj/discussions
+    about: Ask questions or discuss ideas before filing an issue.
+  - name: 🗨️ Discord Community
+    url: https://discord.gg/BDgyabRM6e
+    about: Chat with the Khoj community and get help with setup.

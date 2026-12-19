@@ -1,0 +1,36 @@
+name: "❓ Question / Help"
+description: "Ask a usage, setup, or how-to question."
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for usage and setup questions — not bug reports or feature requests. Please [search existing issues](https://github.com/khoj-ai/khoj/issues?q=is%3Aissue), [GitHub Discussions](https://github.com/khoj-ai/khoj/discussions), or [Discord](https://discord.gg/BDgyabRM6e) first.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you need help with?
+      description: Describe what you're trying to do and where you got stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Steps you've already taken, docs you've read, or things that didn't work.
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Khoj version
+      description: Use `/help` on the chat page, or enter `N/A` if not relevant.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: I searched existing issues and discussions and this question hasn't been answered.
+          required: true
