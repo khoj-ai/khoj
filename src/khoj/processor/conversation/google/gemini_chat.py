@@ -60,7 +60,6 @@ async def converse_gemini(
     model: Optional[str] = "gemini-2.5-flash",
     api_key: Optional[str] = None,
     api_base_url: Optional[str] = None,
-    temperature: float = 1.0,
     deepthought: Optional[bool] = False,
     tracer={},
 ) -> AsyncGenerator[ResponseWithThought, None]:
@@ -73,7 +72,6 @@ async def converse_gemini(
     async for chunk in gemini_chat_completion_with_backoff(
         messages=messages,
         model_name=model,
-        temperature=temperature,
         api_key=api_key,
         api_base_url=api_base_url,
         deepthought=deepthought,

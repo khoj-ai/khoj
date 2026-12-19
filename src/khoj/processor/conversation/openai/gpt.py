@@ -98,7 +98,6 @@ async def converse_openai(
     model: str = "gpt-4.1-mini",
     api_key: Optional[str] = None,
     api_base_url: Optional[str] = None,
-    temperature: float = 0.6,
     deepthought: Optional[bool] = False,
     tracer: dict = {},
 ) -> AsyncGenerator[ResponseWithThought, None]:
@@ -112,7 +111,6 @@ async def converse_openai(
         async for chunk in responses_chat_completion_with_backoff(
             messages=messages,
             model_name=model,
-            temperature=temperature,
             openai_api_key=api_key,
             api_base_url=api_base_url,
             deepthought=deepthought,
@@ -124,7 +122,6 @@ async def converse_openai(
         async for chunk in chat_completion_with_backoff(
             messages=messages,
             model_name=model,
-            temperature=temperature,
             openai_api_key=api_key,
             api_base_url=api_base_url,
             deepthought=deepthought,

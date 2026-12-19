@@ -99,10 +99,8 @@ def _gemini_retry_error_callback(retry_state: RetryCallState):
         messages = kwargs.get("messages")
         tracer = kwargs.get("tracer", {})
         model_name = kwargs.get("model_name")
-        temperature = kwargs.get("temperature")
         if tracer is not None:
             tracer["chat_model"] = model_name
-            tracer["temperature"] = temperature
         if messages and is_promptrace_enabled():
             try:
                 commit_conversation_trace(messages, exc.response_text, tracer or {})
@@ -179,7 +177,6 @@ def gemini_completion_with_backoff(
     messages: list[ChatMessage],
     system_prompt: str,
     model_name: str,
-    temperature=1.0,
     api_key=None,
     api_base_url: str = None,
     model_kwargs={},
@@ -216,7 +213,6 @@ def gemini_completion_with_backoff(
     seed = int(os.getenv("KHOJ_LLM_SEED")) if os.getenv("KHOJ_LLM_SEED") else None
     config = gtypes.GenerateContentConfig(
         system_instruction=system_instruction,
-        temperature=temperature,
         thinking_config=thinking_config,
         max_output_tokens=max_output_tokens,
         safety_settings=SAFETY_SETTINGS,
@@ -224,7 +220,6 @@ def gemini_completion_with_backoff(
         response_schema=response_schema,
         tools=tools,
         seed=seed,
-        top_p=0.95,
         http_options=gtypes.HttpOptions(client_args={"timeout": httpx2.Timeout(30.0, read=60.0)}),
     )
 
@@ -292,7 +287,6 @@ def gemini_completion_with_backoff(
 
     # Save conversation trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, response_text, tracer)
 
@@ -309,7 +303,6 @@ def gemini_completion_with_backoff(
 async def gemini_chat_completion_with_backoff(
     messages: list[ChatMessage],
     model_name: str,
-    temperature: float,
     api_key: str,
     api_base_url: str,
     system_prompt: str = "",
@@ -335,15 +328,11 @@ async def gemini_chat_completion_with_backoff(
     if is_reasoning_model(model_name):
         max_output_tokens = MAX_OUTPUT_TOKENS_FOR_REASONING_GEMINI
 
-    top_p = 0.95
     seed = int(os.getenv("KHOJ_LLM_SEED")) if os.getenv("KHOJ_LLM_SEED") else None
     config = gtypes.GenerateContentConfig(
         system_instruction=system_instruction,
-        temperature=temperature,
-        top_p=top_p,
         thinking_config=thinking_config,
         max_output_tokens=max_output_tokens,
-        stop_sequences=["Notes:\n["],
         safety_settings=SAFETY_SETTINGS,
         seed=seed,
         http_options=gtypes.HttpOptions(async_client_args={"timeout": httpx2.Timeout(30.0, read=60.0)}),
@@ -399,7 +388,6 @@ async def gemini_chat_completion_with_backoff(
 
     # Save conversation trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, aggregated_response, tracer)
 

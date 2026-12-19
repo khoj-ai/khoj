@@ -95,7 +95,6 @@ def _extract_text_for_instructions(content: Union[str, List, Dict, None]) -> str
 def completion_with_backoff(
     messages: List[ChatMessage],
     model_name: str,
-    temperature=0.6,
     openai_api_key=None,
     api_base_url: str | None = None,
     deepthought: bool = False,
@@ -113,22 +112,15 @@ def completion_with_backoff(
     if stream:
         model_kwargs["stream_options"] = {"include_usage": True}
 
-    model_kwargs["temperature"] = temperature
-    model_kwargs["top_p"] = model_kwargs.get("top_p", 0.95)
     model_kwargs["max_completion_tokens"] = model_kwargs.get("max_completion_tokens", MAX_COMPLETION_TOKENS)
 
     formatted_messages = format_message_for_api(messages, model_name, api_base_url)
 
     # Tune reasoning models arguments
     if is_openai_reasoning_model(model_name, api_base_url):
-        model_kwargs["temperature"] = 1
         reasoning_effort = "medium" if deepthought else "low"
         model_kwargs["reasoning_effort"] = reasoning_effort
-        # Remove unsupported params for reasoning models
-        model_kwargs.pop("top_p", None)
-        model_kwargs.pop("stop", None)
     elif is_twitter_reasoning_model(model_name, api_base_url):
-        model_kwargs.pop("temperature", None)
         reasoning_effort = "high" if deepthought else "low"
         model_kwargs["reasoning_effort"] = reasoning_effort
         if model_name.startswith("grok-4"):
@@ -265,7 +257,6 @@ def completion_with_backoff(
 
     # Save conversation trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, aggregated_response, tracer)
 
@@ -287,7 +278,6 @@ def completion_with_backoff(
 async def chat_completion_with_backoff(
     messages: list[ChatMessage],
     model_name: str,
-    temperature,
     openai_api_key=None,
     api_base_url=None,
     deepthought=False,
@@ -307,19 +297,14 @@ async def chat_completion_with_backoff(
     else:
         model_kwargs.pop("stream_options", None)
 
-    model_kwargs["top_p"] = model_kwargs.get("top_p", 0.95)
     model_kwargs["max_completion_tokens"] = model_kwargs.get("max_completion_tokens", MAX_COMPLETION_TOKENS)
 
     formatted_messages = format_message_for_api(messages, model_name, api_base_url)
 
     # Configure thinking for openai reasoning models
     if is_openai_reasoning_model(model_name, api_base_url):
-        temperature = 1
         reasoning_effort = "medium" if deepthought else "low"
         model_kwargs["reasoning_effort"] = reasoning_effort
-        # Remove unsupported params for reasoning models
-        model_kwargs.pop("top_p", None)
-        model_kwargs.pop("stop", None)
     elif is_twitter_reasoning_model(model_name, api_base_url):
         reasoning_effort = "high" if deepthought else "low"
         # Grok-4 models do not support reasoning_effort parameter
@@ -372,7 +357,6 @@ async def chat_completion_with_backoff(
         messages=formatted_messages,  # type: ignore
         model=model_name,
         stream=stream,
-        temperature=temperature,
         timeout=httpx2.Timeout(30, read=read_timeout),
         **model_kwargs,
     )
@@ -431,7 +415,6 @@ async def chat_completion_with_backoff(
 
     # Save conversation trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, aggregated_response, tracer)
 
@@ -451,7 +434,6 @@ async def chat_completion_with_backoff(
 def responses_completion_with_backoff(
     messages: List[ChatMessage],
     model_name: str,
-    temperature=0.6,
     openai_api_key=None,
     api_base_url=None,
     deepthought: bool = False,
@@ -476,7 +458,6 @@ def responses_completion_with_backoff(
         formatted_messages = formatted_messages[1:]
 
     model_kwargs = deepcopy(model_kwargs)
-    model_kwargs["top_p"] = model_kwargs.get("top_p", 0.95)
 
     # Use prompt cache key to increase probability of cache hits
     if instructions:
@@ -484,15 +465,11 @@ def responses_completion_with_backoff(
 
     # Configure thinking for openai reasoning models
     if is_openai_reasoning_model(model_name, api_base_url):
-        temperature = 1
         reasoning_effort = "medium" if deepthought else "low"
         model_kwargs["reasoning"] = {"effort": reasoning_effort}
         if is_openai_api(api_base_url):
             model_kwargs["reasoning"]["summary"] = "auto"
             model_kwargs["include"] = ["reasoning.encrypted_content"]
-        # Remove unsupported params for reasoning models
-        model_kwargs.pop("top_p", None)
-        model_kwargs.pop("stop", None)
 
     read_timeout = 300 if is_local_api(api_base_url) else 60
 
@@ -501,7 +478,6 @@ def responses_completion_with_backoff(
         input=formatted_messages,
         instructions=instructions,
         model=model_name,
-        temperature=temperature,
         timeout=httpx2.Timeout(30, read=read_timeout),  # type: ignore
         store=False,
         **model_kwargs,
@@ -549,7 +525,6 @@ def responses_completion_with_backoff(
 
     # Trace
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         commit_conversation_trace(messages, aggregated_text, tracer)
 
@@ -571,7 +546,6 @@ def responses_completion_with_backoff(
 async def responses_chat_completion_with_backoff(
     messages: list[ChatMessage],
     model_name: str,
-    temperature,
     openai_api_key=None,
     api_base_url=None,
     deepthought=False,  # Unused; parity with legacy signature
@@ -595,18 +569,13 @@ async def responses_chat_completion_with_backoff(
         formatted_messages = formatted_messages[1:]
 
     model_kwargs: dict = {}
-    model_kwargs["top_p"] = model_kwargs.get("top_p", 0.95)
     # Configure thinking for openai reasoning models
     if is_openai_reasoning_model(model_name, api_base_url):
-        temperature = 1
         reasoning_effort = "medium" if deepthought else "low"
         model_kwargs["reasoning"] = {"effort": reasoning_effort}
         if is_openai_api(api_base_url):
             model_kwargs["reasoning"]["summary"] = "auto"
             model_kwargs["include"] = ["reasoning.encrypted_content"]
-        # Remove unsupported params for reasoning models
-        model_kwargs.pop("top_p", None)
-        model_kwargs.pop("stop", None)
 
     read_timeout = 300 if is_local_api(api_base_url) else 60
 
@@ -621,7 +590,6 @@ async def responses_chat_completion_with_backoff(
         input=formatted_messages,
         instructions=instructions,
         model=model_name,
-        temperature=temperature,
         timeout=httpx2.Timeout(30, read=read_timeout),
         **model_kwargs,
     ) as stream:  # type: ignore
@@ -714,7 +682,6 @@ async def responses_chat_completion_with_backoff(
         raise ValueError(f"Empty or no response by {model_name} over Responses API. Retry if needed.")
 
     tracer["chat_model"] = model_name
-    tracer["temperature"] = temperature
     if is_promptrace_enabled():
         # If tool-calls were present, include any streamed text in the trace thought
         trace_payload = aggregated_text
