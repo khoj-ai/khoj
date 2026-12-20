@@ -12,6 +12,7 @@ from khoj.processor.conversation.openai.utils import (
     responses_chat_completion_with_backoff,
     responses_completion_with_backoff,
     supports_responses_api,
+    supports_tool_calling,
     to_openai_tools,
 )
 from khoj.processor.conversation.utils import (
@@ -42,7 +43,7 @@ def openai_send_message_to_model(
     model_kwargs: Dict[str, Any] = {}
     json_support = get_structured_output_support(model, api_base_url)
     strict = not is_cerebras_api(api_base_url)
-    if tools and json_support == StructuredOutputSupport.TOOL:
+    if tools and supports_tool_calling(model, api_base_url):
         model_kwargs["tools"] = to_openai_tools(tools, model=model, api_base_url=api_base_url)
     elif response_schema and json_support >= StructuredOutputSupport.SCHEMA:
         # Drop unsupported fields from schema passed to OpenAI APi

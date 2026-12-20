@@ -1,12 +1,16 @@
 from copy import deepcopy
+from unittest.mock import patch
 
 import tiktoken
 from langchain_core.messages.chat import ChatMessage
+from pydantic import BaseModel
 
 from khoj.database.models import ChatMessageModel, Context
 from khoj.processor.conversation import utils
-from khoj.processor.conversation.openai.utils import get_structured_output_support
+from khoj.processor.conversation.openai import gpt
+from khoj.processor.conversation.openai.utils import get_structured_output_support, supports_tool_calling
 from khoj.processor.conversation.utils import StructuredOutputSupport
+from khoj.utils.helpers import ToolDefinition
 
 
 class TestTruncateMessage:
@@ -264,7 +268,7 @@ class TestGetStructuredOutputSupport:
     deepseek_api_base_url = "https://api.deepseek.com/v1"
 
     def test_deepseek_chat_supports_object_output(self):
-        # deepseek-chat (DeepSeek V3) supports json_object but not tool/json_schema output
+        # deepseek-chat supports json_object (not json_schema) for structured output
         assert (
             get_structured_output_support("deepseek-chat", self.deepseek_api_base_url) == StructuredOutputSupport.OBJECT
         )
@@ -279,6 +283,45 @@ class TestGetStructuredOutputSupport:
     def test_non_deepseek_openai_model_still_supports_tool_output(self):
         # Ensure the default OpenAI path is unchanged
         assert get_structured_output_support("gpt-4o", "https://api.openai.com/v1") == StructuredOutputSupport.TOOL
+
+    def test_deepseek_chat_supports_tool_calling_and_json_object(self):
+        assert supports_tool_calling("deepseek-chat", self.deepseek_api_base_url) is True
+        assert supports_tool_calling("deepseek-reasoner", self.deepseek_api_base_url) is False
+
+        class SampleSchema(BaseModel):
+            answer: str
+
+        sample_tool = ToolDefinition(
+            name="search_notes",
+            description="Search notes",
+            schema={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+        )
+
+        with patch.object(gpt, "completion_with_backoff") as mock_complete:
+            gpt.openai_send_message_to_model(
+                messages=[],
+                api_key="test-key",
+                model="deepseek-chat",
+                tools=[sample_tool],
+                api_base_url=self.deepseek_api_base_url,
+            )
+            tool_kwargs = mock_complete.call_args.kwargs["model_kwargs"]
+            assert len(tool_kwargs["tools"]) == 1
+            assert tool_kwargs["tools"][0]["function"]["name"] == "search_notes"
+            assert tool_kwargs["tools"][0]["function"]["strict"] is False
+            assert "response_format" not in tool_kwargs
+
+            gpt.openai_send_message_to_model(
+                messages=[],
+                api_key="test-key",
+                model="deepseek-chat",
+                response_type="json_object",
+                response_schema=SampleSchema,
+                api_base_url=self.deepseek_api_base_url,
+            )
+            json_kwargs = mock_complete.call_args.kwargs["model_kwargs"]
+            assert json_kwargs["response_format"] == {"type": "json_object"}
+            assert "tools" not in json_kwargs
 
 
 def generate_content(count, suffix=""):

@@ -664,9 +664,18 @@ def get_structured_output_support(model_name: str, api_base_url: str = None) -> 
         if host == "api.deepinfra.com":
             return StructuredOutputSupport.OBJECT
         # DeepSeek API rejects json_schema response format. It only supports json_object.
-        if host == "api.deepseek.com":
+        if is_deepseek_api(api_base_url):
             return StructuredOutputSupport.OBJECT
     return StructuredOutputSupport.TOOL
+
+
+def supports_tool_calling(model_name: str, api_base_url: str | None = None) -> bool:
+    if model_name.startswith("deepseek-reasoner"):
+        return False
+    # DeepSeek API supports native tool calls even though it only supports json_object structured output.
+    if is_deepseek_api(api_base_url):
+        return True
+    return get_structured_output_support(model_name, api_base_url) == StructuredOutputSupport.TOOL
 
 
 def format_message_for_api(raw_messages: List[ChatMessage], model_name: str, api_base_url: str) -> List[dict]:
@@ -826,6 +835,13 @@ def is_groq_api(api_base_url: str | None = None) -> bool:
     Check if the model is served over the Groq API
     """
     return api_base_url is not None and api_base_url.startswith("https://api.groq.com")
+
+
+def is_deepseek_api(api_base_url: str | None = None) -> bool:
+    """
+    Check if the model is served over the DeepSeek API
+    """
+    return bool(api_base_url and urlparse(api_base_url).hostname == "api.deepseek.com")
 
 
 def is_local_api(api_base_url: str) -> bool:
@@ -1127,7 +1143,7 @@ async def ain_stream_thought_processor(
 def to_openai_tools(tools: List[ToolDefinition], model: str, api_base_url: str | None = None) -> List[Dict] | None:
     "Transform tool definitions from standard format to OpenAI format."
     use_responses_api = supports_responses_api(model, api_base_url)
-    strict = not is_cerebras_api(api_base_url)
+    strict = not is_cerebras_api(api_base_url) and not is_deepseek_api(api_base_url)
     fields_to_exclude = ["minimum", "maximum"] if is_groq_api(api_base_url) else []
     if use_responses_api:
         openai_tools = [
