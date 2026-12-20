@@ -186,8 +186,10 @@ class NotionToEntries(TextToEntries):
             if child_data.get("rich_text") and len(child_data["rich_text"]) > 0:
                 for text in child_data["rich_text"]:
                     raw_content += self.process_text(text, block_type)
-            if child_data.get("has_children", True):
-                return self.process_nested_children(self.get_block_children(child["id"]), raw_content, block_type)
+            if child.get("has_children", True):
+                raw_content = self.process_nested_children(
+                    self.get_block_children(child["id"]), raw_content, block_type
+                )
 
         return raw_content
 
