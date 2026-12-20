@@ -334,9 +334,13 @@ async def execute_terrarium(
                 result["output_files"] = result.get("output_files", [])
                 for output_file in result["output_files"]:
                     # Decode text files as UTF-8
-                    if mimetypes.guess_type(output_file["filename"])[0].startswith("text/") or Path(
-                        output_file["filename"]
-                    ).suffix in [".org", ".md", ".json"]:
+                    # guess_type returns None for unknown extensions, e.g. .org, .log or no suffix
+                    file_mimetype = mimetypes.guess_type(output_file["filename"])[0] or ""
+                    if file_mimetype.startswith("text/") or Path(output_file["filename"]).suffix in [
+                        ".org",
+                        ".md",
+                        ".json",
+                    ]:
                         output_file["b64_data"] = base64.b64decode(output_file["b64_data"]).decode("utf-8")
                 return result
             else:
