@@ -22,10 +22,10 @@ jobs:
         shell: bash
         working-directory: src/interface/obsidian
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Install Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
 
@@ -56,7 +56,7 @@ jobs:
           path: src/interface/obsidian/styles.css
 
       - name: 🌈 Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           generate_release_notes: true
