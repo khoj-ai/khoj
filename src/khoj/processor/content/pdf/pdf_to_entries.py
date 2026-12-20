@@ -82,7 +82,7 @@ class PdfToEntries(TextToEntries):
                 heading=heading,
                 file=entry_filename,
             )
-            entry.uri = f"{entry.uri}#page={page_number}"
+            entry.uri = f"file://{entry_filename}#page={page_number}"
             entries.append(entry)
 
         logger.debug(f"Converted {len(parsed_entries)} PDF entries to dictionaries")
