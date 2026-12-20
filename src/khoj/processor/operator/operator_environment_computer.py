@@ -20,6 +20,35 @@ from khoj.utils.helpers import convert_image_to_webp
 logger = logging.getLogger(__name__)
 
 
+def _build_str_replace_command(file_path: str, old_str: str, new_str: str) -> str:
+    """Build a shell command that replaces one exact occurrence of old_str.
+
+    The replacement runs with python3 in the target environment (local or
+    docker) instead of sed, so old_str is matched literally rather than as
+    a regular expression, tabs and newlines are preserved, and a missing or
+    ambiguous match fails without modifying the file. Arguments are passed
+    base64-encoded so no shell or regex escaping is involved.
+    """
+    script = (
+        "import base64, sys\n"
+        "path, old, new = (base64.b64decode(arg) for arg in sys.argv[1:4])\n"
+        "with open(path, 'rb') as f:\n"
+        "    content = f.read()\n"
+        "count = content.count(old)\n"
+        "if count == 0:\n"
+        "    sys.exit('old_str not found in file; no replacement made')\n"
+        "if count > 1:\n"
+        "    sys.exit(f'old_str matches {count} places in file; provide more context so it identifies one place')\n"
+        "with open(path + b'.bak', 'wb') as f:\n"
+        "    f.write(content)\n"
+        "with open(path, 'wb') as f:\n"
+        "    f.write(content.replace(old, new, 1))\n"
+    )
+    encoded_script = base64.b64encode(script.encode()).decode()
+    encoded_args = " ".join(base64.b64encode(value.encode()).decode() for value in (file_path, old_str, new_str))
+    return f"python3 -c \"import base64; exec(base64.b64decode('{encoded_script}'))\" {encoded_args}"
+
+
 # --- Concrete Computer Environment ---
 class ComputerEnvironment(Environment):
     def __init__(
@@ -392,9 +421,7 @@ class ComputerEnvironment(Environment):
                     if not isinstance(file_path, str):
                         raise TypeError("Invalid path type for text editor create action")
                     escaped_path = file_path.replace("'", "'\"'\"'")
-                    escaped_content = file_text.replace("\t", "    ").replace(
-                        "'", "'\"'\"'"
-                    )  # Escape single quotes for shell
+                    escaped_content = file_text.replace("'", "'\"'\"'")  # Escape single quotes for shell
                     cmd = f"echo '{escaped_content}' > '{escaped_path}'"
 
                     result = await self._execute_shell_command(cmd)
@@ -413,30 +440,15 @@ class ComputerEnvironment(Environment):
                     # Type guard: path should be str for text editor actions
                     if not isinstance(file_path, str):
                         raise TypeError("Invalid path type for text editor str_replace action")
-                    # Use sed for string replacement, escaping special characters
-                    escaped_path = file_path.replace("'", "'\"'\"'")
-                    escaped_old = (
-                        old_str.replace("\t", "    ")
-                        .replace("\\", "\\\\")
-                        .replace("\n", "\\n")
-                        .replace("/", "\\/")
-                        .replace("'", "'\"'\"'")
-                    )
-                    escaped_new = (
-                        new_str.replace("\t", "    ")
-                        .replace("\\", "\\\\")
-                        .replace("\n", "\\n")
-                        .replace("&", "\\&")
-                        .replace("/", "\\/")
-                        .replace("'", "'\"'\"'")
-                    )
-                    cmd = f"sed -i.bak 's/{escaped_old}/{escaped_new}/g' '{escaped_path}'"
-
-                    result = await self._execute_shell_command(cmd)
-                    if result["success"]:
-                        output = f"Replaced '{old_str[:50]}...' with '{new_str[:50]}...' in {file_path}"
+                    if not old_str:
+                        error = f"Failed to replace text in {file_path}: old_str must not be empty"
                     else:
-                        error = f"Failed to replace text in {file_path}: {result['error']}"
+                        cmd = _build_str_replace_command(file_path, old_str, new_str)
+                        result = await self._execute_shell_command(cmd)
+                        if result["success"]:
+                            output = f"Replaced '{old_str[:50]}...' with '{new_str[:50]}...' in {file_path}"
+                        else:
+                            error = f"Failed to replace text in {file_path}: {result['error']}"
                     logger.debug(f"Action: {action.type} in file {file_path}")
 
                 case "text_editor_insert":
@@ -451,12 +463,7 @@ class ComputerEnvironment(Environment):
                         error += f"Failed to insert text in {file_path}: {result['error']}"
                         raise TypeError(error)
                     escaped_path = file_path.replace("'", "'\"'\"'")
-                    escaped_content = (
-                        new_str.replace("\t", "    ")
-                        .replace("\\", "\\\\")
-                        .replace("'", "'\"'\"'")
-                        .replace("\n", "\\\n")
-                    )
+                    escaped_content = new_str.replace("\\", "\\\\").replace("'", "'\"'\"'").replace("\n", "\\\n")
                     cmd = f"sed -i.bak '{insert_line}a\\{escaped_content}' '{escaped_path}'"
 
                     result = await self._execute_shell_command(cmd)
