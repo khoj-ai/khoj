@@ -1,15 +1,9 @@
 name: desktop
 
+# Automatic builds are disabled as the ToDesktop account
+# used to build and release the desktop app is inactive.
 on:
-  push:
-    tags:
-      - "*"
-    branches:
-      - 'master'
-      - 'release/1.x'
-    paths:
-      - src/interface/desktop/**
-      - .github/workflows/desktop.yml
+  workflow_dispatch:
 
 jobs:
   build:
