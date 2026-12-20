@@ -94,6 +94,8 @@ export class KhojChatView extends KhojPaneView {
     private fileInteractions: FileInteractions;
     private modeDropdown: HTMLElement | null = null;
     private selectedOptionIndex: number = -1;
+    private fileDropdown: HTMLElement | null = null;
+    private selectedFileOptionIndex: number = -1;
     private isStreaming: boolean = false; // Flag to track streaming state
 
     // Disabled retry logic for now. Can re-enable once:
@@ -189,6 +191,7 @@ export class KhojChatView extends KhojPaneView {
 
             // Clear input and resize
             input_el.value = "";
+            this.hideFileDropdown();
             this.autoResize();
 
             // Get and render chat response to user message
@@ -1788,6 +1791,19 @@ export class KhojChatView extends KhojPaneView {
     };
 
     incrementalChat(event: KeyboardEvent) {
+        if (this.fileDropdown && this.fileDropdown.style.display !== "none") {
+            if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+                event.preventDefault();
+                this.acceptFileSuggestion(this.contentEl.getElementsByClassName("khoj-chat-input")[0] as HTMLTextAreaElement);
+                return;
+            }
+            if (event.key === "Escape") {
+                event.preventDefault();
+                this.hideFileDropdown();
+                return;
+            }
+        }
+
         // If dropdown is visible and Enter is pressed, select the current option
         if (this.modeDropdown && this.modeDropdown.style.display !== "none" && event.key === "Enter") {
             event.preventDefault();
@@ -1861,6 +1877,10 @@ export class KhojChatView extends KhojPaneView {
         }
 
         this.autoResize();
+
+        if (this.updateFileSuggestions(chatInput)) {
+            this.hideModeDropdown();
+        }
     }
 
     autoResize() {
@@ -2041,6 +2061,32 @@ export class KhojChatView extends KhojPaneView {
     // function to loop through the user's past messages
     handleArrowKeys(event: KeyboardEvent) {
         const chatInput = <HTMLTextAreaElement>this.contentEl.getElementsByClassName("khoj-chat-input")[0];
+
+        if (this.fileDropdown && this.fileDropdown.style.display !== "none") {
+            const fileOptions = this.getFileOptions();
+
+            switch (event.key) {
+                case "ArrowDown":
+                    event.preventDefault();
+                    if (this.selectedFileOptionIndex < 0) {
+                        this.selectedFileOptionIndex = 0;
+                    } else {
+                        this.selectedFileOptionIndex = Math.min(this.selectedFileOptionIndex + 1, fileOptions.length - 1);
+                    }
+                    this.highlightFileOption(fileOptions);
+                    return;
+
+                case "ArrowUp":
+                    event.preventDefault();
+                    if (this.selectedFileOptionIndex < 0) {
+                        this.selectedFileOptionIndex = fileOptions.length - 1;
+                    } else {
+                        this.selectedFileOptionIndex = Math.max(this.selectedFileOptionIndex - 1, 0);
+                    }
+                    this.highlightFileOption(fileOptions);
+                    return;
+            }
+        }
 
         // Handle dropdown navigation with arrow keys
         if (this.modeDropdown && this.modeDropdown.style.display !== "none") {
@@ -2577,5 +2623,114 @@ export class KhojChatView extends KhojPaneView {
             this.modeDropdown.style.display = "none";
             this.selectedOptionIndex = -1;
         }
+    }
+
+    private getFileFilterMatch(inputEl: HTMLTextAreaElement): RegExpMatchArray | null {
+        const cursor = inputEl.selectionStart ?? inputEl.value.length;
+        return inputEl.value.slice(0, cursor).match(/(^|\s)(-?)file:("[^"]*|[^\s"]*)$/);
+    }
+
+    private getFileOptions(): HTMLElement[] {
+        if (!this.fileDropdown) return [];
+        return Array.from(this.fileDropdown.querySelectorAll<HTMLElement>(".khoj-mode-dropdown-option"));
+    }
+
+    private updateFileSuggestions(inputEl: HTMLTextAreaElement): boolean {
+        const match = this.getFileFilterMatch(inputEl);
+        if (!match) {
+            this.hideFileDropdown();
+            return false;
+        }
+
+        const partialPath = (match[3] ?? "").replace(/^"/, "").toLowerCase();
+        const files = this.app.vault.getFiles()
+            .map(file => file.path)
+            .filter(path => path.toLowerCase().includes(partialPath))
+            .sort();
+
+        if (files.length > 0) {
+            this.showFileDropdown(inputEl, files);
+        } else {
+            this.hideFileDropdown();
+        }
+        return true;
+    }
+
+    private showFileDropdown(inputEl: HTMLTextAreaElement, files: string[]) {
+        if (!this.fileDropdown) {
+            this.fileDropdown = this.contentEl.createDiv({ cls: "khoj-mode-dropdown" });
+            this.fileDropdown.style.position = "absolute";
+            this.fileDropdown.style.zIndex = "1000";
+            this.fileDropdown.style.transform = "translateY(-100%)";
+
+            document.addEventListener("click", (e) => {
+                if (this.fileDropdown && !this.fileDropdown.contains(e.target as Node) && e.target !== inputEl) {
+                    this.hideFileDropdown();
+                }
+            });
+        }
+
+        const inputRect = inputEl.getBoundingClientRect();
+        const containerRect = this.contentEl.getBoundingClientRect();
+        this.fileDropdown.style.left = `${inputRect.left - containerRect.left}px`;
+        this.fileDropdown.style.top = `${inputRect.top - containerRect.top - 4}px`;
+        this.fileDropdown.style.width = `${inputRect.width}px`;
+
+        this.fileDropdown.empty();
+        files.forEach((file) => {
+            const option = this.fileDropdown!.createDiv({
+                cls: "khoj-mode-dropdown-option",
+                text: file,
+                attr: { "data-file": file },
+            });
+            option.addEventListener("click", () => this.applyFileSuggestion(inputEl, file));
+        });
+
+        this.fileDropdown.style.display = "block";
+        this.selectedFileOptionIndex = -1;
+    }
+
+    private hideFileDropdown() {
+        if (this.fileDropdown) {
+            this.fileDropdown.style.display = "none";
+            this.selectedFileOptionIndex = -1;
+        }
+    }
+
+    private highlightFileOption(options: HTMLElement[]) {
+        options.forEach(option => option.classList.remove("khoj-mode-dropdown-option-selected"));
+
+        if (this.selectedFileOptionIndex >= 0 && this.selectedFileOptionIndex < options.length) {
+            const selectedOption = options[this.selectedFileOptionIndex];
+            selectedOption.classList.add("khoj-mode-dropdown-option-selected");
+            selectedOption.scrollIntoView({ block: "nearest" });
+        }
+    }
+
+    private acceptFileSuggestion(inputEl: HTMLTextAreaElement) {
+        const options = this.getFileOptions();
+        if (options.length === 0) return;
+
+        const index = this.selectedFileOptionIndex >= 0
+            ? Math.min(this.selectedFileOptionIndex, options.length - 1)
+            : 0;
+        const file = options[index].getAttribute("data-file");
+        if (file) this.applyFileSuggestion(inputEl, file);
+    }
+
+    private applyFileSuggestion(inputEl: HTMLTextAreaElement, file: string) {
+        const match = this.getFileFilterMatch(inputEl);
+        if (!match) return;
+
+        const cursor = inputEl.selectionStart ?? inputEl.value.length;
+        const tokenStart = (match.index ?? 0) + match[1].length;
+        const replacement = `${match[2]}file:"${file}" `;
+
+        inputEl.value = inputEl.value.slice(0, tokenStart) + replacement + inputEl.value.slice(cursor);
+        const newCursor = tokenStart + replacement.length;
+        inputEl.focus();
+        inputEl.setSelectionRange(newCursor, newCursor);
+        this.currentUserInput = inputEl.value;
+        this.hideFileDropdown();
     }
 }
