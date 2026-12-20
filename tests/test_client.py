@@ -3,10 +3,10 @@ import os
 from urllib.parse import quote
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocketDisconnect
 from fastapi.testclient import TestClient
 
-from khoj.configure import configure_routes, configure_search_types
+from khoj.configure import configure_routes
 from khoj.database.adapters import EntryAdapters
 from khoj.database.models import KhojApiUser, KhojUser
 from khoj.processor.content.org_mode.org_to_entries import OrgToEntries
@@ -459,6 +459,59 @@ def test_chat_with_unauthenticated_user(chat_client_with_auth, api_user2: KhojAp
     # Assert
     assert auth_response.status_code == 200
     assert no_auth_response.status_code == 403
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "anonymous_mode, khoj_domain, allowed_domain, ws_url, origin, is_allowed",
+    [
+        (False, "khoj.dev", "khoj.dev", "ws://localhost:42110", "http://localhost:42110", True),
+        (False, "khoj.example.com", "server", "ws://server:42110", "https://khoj.example.com", True),
+        (False, "khoj.example.com", "server", "ws://server:42110", "https://app.khoj.example.com", True),
+        (False, "khoj.example.com", "server", "ws://server:42110", "https://notkhoj.example.com", False),
+        (True, "khoj.dev", "khoj.dev", "ws://192.168.1.50:42110", "http://evil.example", False),
+        (True, "khoj.dev", "khoj.dev", "ws://192.168.1.50:42110", "http://192.168.1.50:42110", True),
+        (False, "khoj.dev", "khoj.dev", "ws://192.168.1.50:42110", "http://192.168.1.50:42110", False),
+    ],
+    ids=[
+        "localhost",
+        "reverse-proxy-domain",
+        "domain-subdomain",
+        "multi-user-cross-origin",
+        "anonymous-cross-origin",
+        "anonymous-lan-ip",
+        "multi-user-lan-ip",
+    ],
+)
+def test_chat_websocket_origin_check(
+    fastapi_app: FastAPI,
+    api_user: KhojApiUser,
+    settings,
+    monkeypatch,
+    anonymous_mode,
+    khoj_domain,
+    allowed_domain,
+    ws_url,
+    origin,
+    is_allowed,
+):
+    # Arrange
+    monkeypatch.setattr(state, "anonymous_mode", anonymous_mode)
+    # Mirror the domain settings derived from KHOJ_DOMAIN and KHOJ_ALLOWED_DOMAIN
+    settings.KHOJ_DOMAIN = khoj_domain
+    settings.ALLOWED_HOSTS = [f".{allowed_domain}", "localhost", "127.0.0.1", "[::1]", allowed_domain]
+    client = TestClient(fastapi_app)
+    headers = {"Authorization": f"Bearer {api_user.token}", "Origin": origin}
+
+    # Act & Assert
+    if is_allowed:
+        with client.websocket_connect(f"{ws_url}/api/chat/ws", headers=headers):
+            pass
+    else:
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            with client.websocket_connect(f"{ws_url}/api/chat/ws", headers=headers):
+                pass
+        assert exc_info.value.code == 1008
 
 
 def get_sample_files_data():

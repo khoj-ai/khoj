@@ -10,6 +10,8 @@ from functools import partial
 from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
+from django.conf import settings
+from django.http.request import split_domain_port, validate_host
 from fastapi import (
     APIRouter,
     Depends,
@@ -1496,15 +1498,26 @@ async def event_generator(
     await cancel_disconnect_monitor()
 
 
+def is_allowed_websocket_origin(websocket: WebSocket) -> bool:
+    """Allow origins on the configured Khoj domains, or on the requested host in anonymous mode."""
+    origin = websocket.headers.get("origin")
+    origin_host, _ = split_domain_port(URL(origin).netloc) if origin else ("", "")
+    if not origin_host:
+        return False
+    if validate_host(origin_host, [*settings.ALLOWED_HOSTS, f".{settings.KHOJ_DOMAIN}"]):
+        return True
+    # Single-user servers can be reached at any address, e.g. a LAN IP, so trust same-host origins
+    request_host, _ = split_domain_port(websocket.headers.get("host", ""))
+    return state.anonymous_mode and origin_host == request_host
+
+
 @api_chat.websocket("/ws")
 @requires(["authenticated"])
 async def chat_ws(
     websocket: WebSocket,
     common: CommonQueryParams,
 ):
-    # Validate WebSocket Origin
-    origin = websocket.headers.get("origin")
-    if not origin or URL(origin).hostname not in ALLOWED_HOSTS:
+    if not is_allowed_websocket_origin(websocket):
         await websocket.close(code=1008, reason="Origin not allowed")
         return
 
