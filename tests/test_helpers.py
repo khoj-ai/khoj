@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import psutil
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from scipy.stats import linregress
 
 from khoj.processor.embeddings import EmbeddingsModel
@@ -157,16 +159,22 @@ def test_encode_docs_memory_leak():
 @pytest.mark.asyncio
 async def test_reading_webpage():
     # Arrange
-    website = "https://en.wikipedia.org/wiki/Great_Chicago_Fire"
+    async def webpage(request):
+        return web.Response(
+            text="<html><head><title>Page Title</title></head>"
+            "<body><h1>Great Chicago Fire</h1><p>An alarm failed to register at the courthouse.</p></body></html>",
+            content_type="text/html",
+        )
+
+    app = web.Application()
+    app.router.add_get("/", webpage)
 
     # Act
-    response = await read_webpage_at_url(website)
+    async with TestServer(app) as server:
+        response = await read_webpage_at_url(str(server.make_url("/")))
 
     # Assert
-    assert (
-        "An alarm sent from the area near the fire also failed to register at the courthouse where the fire watchmen were"
-        in response
-    )
+    assert response == "Great Chicago Fire\nAn alarm failed to register at the courthouse."
 
 
 @pytest.mark.asyncio
