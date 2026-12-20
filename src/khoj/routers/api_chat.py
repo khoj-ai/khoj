@@ -1707,8 +1707,7 @@ async def process_chat_request(
                             # Check if there's still content to flush
                             thought_chunks = "".join([chunk async for chunk in flush_thought_buffer()])
                             if thought_chunks:
-                                thought_event = "".join([chunk async for chunk in flush_thought_buffer()])
-                                await websocket.send_text(thought_event)
+                                await websocket.send_text(thought_chunks)
                                 await websocket.send_text(ChatEvent.END_EVENT.value)
 
                         # Flush buffer if no new thoughts arrive within debounce interval
