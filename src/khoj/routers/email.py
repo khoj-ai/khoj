@@ -19,8 +19,10 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 RESEND_AUDIENCE_ID = os.getenv("RESEND_AUDIENCE_ID")
 
 static_files = os.path.join(settings.BASE_DIR, "static")
+email_templates = os.path.join(settings.BASE_DIR, "interface", "email")
 
-env = Environment(loader=FileSystemLoader(static_files))
+# Fallback to source email templates when static files are not collected (e.g. in tests)
+env = Environment(loader=FileSystemLoader([static_files, email_templates]))
 
 if RESEND_API_KEY:
     resend.api_key = RESEND_API_KEY
