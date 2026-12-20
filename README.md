@@ -10,7 +10,7 @@
 </div>
 
 <div align="center">
-<b>Your AI second brain</b>
+<b>Your private AI second brain</b>
 </div>
 
 <br />
@@ -19,9 +19,7 @@
 
 [📑 Docs](https://docs.khoj.dev)
 <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
-[🌐 Web](https://khoj.dev)
-<span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
-[🔥 App](https://app.khoj.dev)
+[🌐 Website](https://khoj.dev)
 <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
 [💬 Discord](https://discord.gg/BDgyabRM6e)
 <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
@@ -33,62 +31,77 @@
 
 ***
 
-### 🎁 New
-* Meet 🌶️ **[Pipali](https://pipali.ai)** - our [open-source](https://github.com/khoj-ai/pipali) AI coworker that runs on your computer.
-* [Read](https://blog.khoj.dev/posts/evaluate-khoj-quality/) about Khoj's excellent performance on modern retrieval and reasoning benchmarks.
+> **Project status:** Khoj is in **maintenance mode** (see [Contributing](#contributing)).
+> For our actively developed, open-source AI coworker that runs locally on your computer, check out 🌶️ **[Pipali](https://pipali.ai)** ([GitHub](https://github.com/khoj-ai/pipali)).
 
 ***
 
 ## Overview
 
-[Khoj](https://khoj.dev) is a personal AI app to extend your capabilities. It smoothly scales up from an on-device personal AI to a cloud-scale enterprise AI.
+[Khoj](https://khoj.dev) is a personal AI app to interact with your knowledge base and the web. It smoothly scales up from an on-device personal AI to a cloud-scale multi-user AI.
 
-- Chat with any local or online LLM (e.g llama3, qwen, gemma, mistral, gpt, claude, gemini, deepseek).
-- Get answers from the internet and your docs (including image, pdf, markdown, org-mode, word, notion files).
-- Access it from your Browser, Obsidian, Emacs, Desktop, Phone or Whatsapp.
-- Create agents with custom knowledge, persona, chat model and tools to take on any role.
-- Automate away repetitive research. Get personal newsletters and smart notifications delivered to your inbox.
-- Find relevant docs quickly and easily using our advanced semantic search.
-- Generate images, talk out loud, play your messages.
-- Khoj is open-source, self-hostable. Always.
-- Run it privately on [your computer](https://docs.khoj.dev/get-started/setup) or try it on our [cloud app](https://app.khoj.dev).
+- **Use any LLM**: connect cloud models (OpenAI, Anthropic, Gemini, DeepSeek) or run local/open models via Ollama, LM Studio, vLLM, or any OpenAI-compatible API.
+- **Grounded in your knowledge**: index and search Markdown, Org-mode, PDF, Word, Notion, GitHub repositories, and images alongside live web search and webpage reading.
+- **Multi-step research & custom agents**: create agents with custom personas, knowledge bases, chat models, and tools (including MCP servers), or run deep research loops over your notes and the web.
+- **Automations & voice**: schedule recurring research briefings delivered to your inbox (via your own SMTP server or Resend), generate images, and chat by voice.
+- **Use where you work**: connect from your Browser, [Obsidian](https://docs.khoj.dev/clients/obsidian) or [Emacs](https://docs.khoj.dev/clients/emacs).
+- **Flexible self-hosted auth**: run single-user in `--anonymous-mode`, or enable multi-user sign-in with Google OAuth, generic OpenID Connect (OIDC), or email magic links over SMTP.
 
-***
+## Quick Start (Self-Host)
+
+### Docker (Recommended)
+
+```bash
+mkdir ~/.khoj && cd ~/.khoj
+wget https://raw.githubusercontent.com/khoj-ai/khoj/master/docker-compose.yml
+# Edit docker-compose.yml to set KHOJ_ADMIN_PASSWORD and your LLM API key(s)
+docker compose up
+```
+
+Then open `http://localhost:42110` in your browser (and `/server/admin` to configure models, auth, and tools).
+
+### Pip
+
+Requires **Python 3.11.5 – 3.12** and PostgreSQL with `pgvector`:
+
+```bash
+pip install khoj
+khoj --anonymous-mode
+```
+
+For full setup instructions, including Ollama, LM Studio, SMTP, OIDC, and Postgres configuration, see the [Self-Hosting Guide](https://docs.khoj.dev/get-started/setup).
 
 ## See it in action
 
 ![demo_chat](https://github.com/khoj-ai/khoj/blob/master/documentation/assets/img/quadratic_equation_khoj_web.gif?raw=true)
 
-Go to https://app.khoj.dev to see Khoj live.
+Explore the full list of capabilities in the [Feature Docs](https://docs.khoj.dev/category/features).
 
-## Full feature list
-You can see the full feature list [here](https://docs.khoj.dev/category/features).
+## FAQ
 
-## Self-Host
+**Is Khoj Cloud still available?**
+No — Khoj is self-hosted only. If you want an actively developed local AI coworker, check out [Pipali](https://pipali.ai).
 
-To get started with self-hosting Khoj, [read the docs](https://docs.khoj.dev/get-started/setup).
+**What documents can Khoj read?**
+Markdown, Org-mode, PDF, Word (`.docx`), Notion, GitHub repositories, and images.
 
-## Enterprise
+**Which models does Khoj support?**
+OpenAI, Anthropic, Google Gemini, DeepSeek, local models via Ollama / LM Studio / vLLM, and any OpenAI-compatible API endpoint.
 
-Khoj is available as a cloud service, on-premises, or as a hybrid solution. To learn more about Khoj Enterprise, [visit our website](https://khoj.dev).
+**How do I set up multi-user authentication?**
+Khoj supports Google OAuth, generic OpenID Connect (OIDC), and email magic links via your own SMTP server or Resend. See the [Authentication Guide](https://docs.khoj.dev/advanced/authentication).
 
-## Frequently Asked Questions (FAQ)
+**Where can I ask questions or get help?**
+Join our [Discord](https://discord.gg/BDgyabRM6e) or open a thread in [GitHub Discussions](https://github.com/khoj-ai/khoj/discussions).
 
-Q: Can I use Khoj without self-hosting?
+## Contributing
 
-Yes! You can use Khoj right away at [https://app.khoj.dev](https://app.khoj.dev) — no setup required.
+Khoj is in **maintenance mode**. Only bug fixes and targeted, high-value feature requests are being entertained.
 
-Q: What kinds of documents can Khoj read?
-
-Khoj supports a wide variety: PDFs, Markdown, Notion, Word docs, org-mode files, and more.
-
-Q: How can I make my own agent?
-
-Check out [this blog post](https://blog.khoj.dev/posts/create-agents-on-khoj/) for a step-by-step guide to custom agents.
-For more questions, head over to our [Discord](https://discord.gg/BDgyabRM6e)!
-
+Before opening a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md) — PRs must link an open, triaged issue approved by a maintainer, or they are automatically closed. For local setup, see the [Development Guide](https://docs.khoj.dev/contributing/development).
 
 ## Contributors
+
 Cheers to our awesome contributors! 🎉
 
 <a href="https://github.com/khoj-ai/khoj/graphs/contributors">
@@ -96,8 +109,3 @@ Cheers to our awesome contributors! 🎉
 </a>
 
 Made with [contrib.rocks](https://contrib.rocks).
-
-### Contributing
-Khoj is in **maintenance mode**. Only bug fixes and targeted, high-value feature requests are being entertained.
-
-Before opening a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md) — PRs must link an open, triaged issue approved by a maintainer, or they are automatically closed. For local setup, see the [Development Guide](https://docs.khoj.dev/contributing/development).
