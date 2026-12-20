@@ -58,7 +58,8 @@ WORKDIR /app
 COPY --from=server-deps /opt/venv /opt/venv
 COPY --from=web-app /app/src/interface/web/out ./src/khoj/interface/built
 COPY . .
-RUN cd src && python3 khoj/manage.py collectstatic --noinput
+# Use a throwaway key to avoid baking a generated secret key into the image
+RUN cd src && KHOJ_DJANGO_SECRET_KEY=build-only python3 khoj/manage.py collectstatic --noinput
 
 # Run the Application
 # There are more arguments required for the application to run,
