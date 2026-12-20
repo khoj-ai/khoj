@@ -1704,7 +1704,8 @@ async def send_message_to_model_wrapper(
         )
 
         try:
-            return send_message_to_model(
+            return await asyncio.to_thread(
+                send_message_to_model,
                 chat_model=chat_model,
                 truncated_messages=truncated_messages,
                 response_type=response_type,
