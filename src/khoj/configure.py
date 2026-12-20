@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from datetime import datetime
 from enum import Enum
 from functools import wraps
@@ -413,7 +414,10 @@ def update_content_index():
     logger.info("📪 Content index updated via Scheduler")
 
 
-@schedule.repeat(schedule.every(22).to(25).hours)
+content_index_interval_hours = int(os.getenv("KHOJ_CONTENT_INDEX_INTERVAL_HOURS", "22"))
+
+
+@schedule.repeat(schedule.every(content_index_interval_hours).to(content_index_interval_hours + 3).hours)
 @clean_connections
 def update_content_index_regularly():
     ProcessLockAdapters.run_with_lock(
