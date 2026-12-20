@@ -22,20 +22,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Python 3.11
-      uses: actions/setup-python@v1
-      with: { python-version: 3.11 }
+    - uses: purcell/setup-emacs@master
+      with: { version: 31.1 }
+    - uses: actions/checkout@v4
     - name: ⏬️ Install Dependencies
       run: |
-        python -m pip install --upgrade pip
-        sudo apt-get install emacs && emacs --version
-        git clone https://github.com/riscy/melpazoid.git ~/melpazoid
-        pip install ~/melpazoid
+        git clone --depth 1 https://github.com/riscy/melpazoid.git ~/melpazoid
+        emacs -batch --eval "(progn \
+                 (require 'package) \
+                 (push '(\"melpa\" . \"https://melpa.org/packages/\") package-archives) \
+                 (package-initialize) \
+                 (package-refresh-contents) \
+                 (dolist (pkg '(package-lint pkg-info transient dash)) (package-install pkg)))"
     - name: 🌡️ Validate Khoj.el
+      working-directory: src/interface/emacs
       env:
-        # Khoj recipe from https://github.com/melpa/melpa/pull/8321/files
-        RECIPE: (khoj :fetcher github :repo "khoj-ai/khoj" :files ("src/interface/emacs/*.el"))
-        EXIST_OK: true
-        LOCAL_REPO: ${{ github.workspace }}
-      run: echo $GITHUB_REF && make -C ~/melpazoid
+        PACKAGE_MAIN: khoj.el
+      # Run melpazoid's elisp checks directly instead of via its container, which builds Emacs from source.
+      # melpazoid.el always exits 0, so fail on the errors it reports, like the melpazoid CLI does.
+      run: |
+        set -o pipefail
+        emacs -batch -f package-initialize -l ~/melpazoid/melpazoid/melpazoid.el 2>&1 | tee ~/melpazoid.log
+        ! grep -E ':Error: |: error: ' ~/melpazoid.log
