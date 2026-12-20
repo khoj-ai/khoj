@@ -421,9 +421,7 @@ class ComputerEnvironment(Environment):
                     if not isinstance(file_path, str):
                         raise TypeError("Invalid path type for text editor create action")
                     escaped_path = file_path.replace("'", "'\"'\"'")
-                    escaped_content = file_text.replace("\t", "    ").replace(
-                        "'", "'\"'\"'"
-                    )  # Escape single quotes for shell
+                    escaped_content = file_text.replace("'", "'\"'\"'")  # Escape single quotes for shell
                     cmd = f"echo '{escaped_content}' > '{escaped_path}'"
 
                     result = await self._execute_shell_command(cmd)
@@ -444,16 +442,14 @@ class ComputerEnvironment(Environment):
                         raise TypeError("Invalid path type for text editor str_replace action")
                     if not old_str:
                         error = f"Failed to replace text in {file_path}: old_str must not be empty"
-                        logger.debug(f"Action: {action.type} in file {file_path}")
                     else:
                         cmd = _build_str_replace_command(file_path, old_str, new_str)
-
                         result = await self._execute_shell_command(cmd)
                         if result["success"]:
                             output = f"Replaced '{old_str[:50]}...' with '{new_str[:50]}...' in {file_path}"
                         else:
                             error = f"Failed to replace text in {file_path}: {result['error']}"
-                        logger.debug(f"Action: {action.type} in file {file_path}")
+                    logger.debug(f"Action: {action.type} in file {file_path}")
 
                 case "text_editor_insert":
                     # Insert text after specified line
@@ -467,12 +463,7 @@ class ComputerEnvironment(Environment):
                         error += f"Failed to insert text in {file_path}: {result['error']}"
                         raise TypeError(error)
                     escaped_path = file_path.replace("'", "'\"'\"'")
-                    escaped_content = (
-                        new_str.replace("\t", "    ")
-                        .replace("\\", "\\\\")
-                        .replace("'", "'\"'\"'")
-                        .replace("\n", "\\\n")
-                    )
+                    escaped_content = new_str.replace("\\", "\\\\").replace("'", "'\"'\"'").replace("\n", "\\\n")
                     cmd = f"sed -i.bak '{insert_line}a\\{escaped_content}' '{escaped_path}'"
 
                     result = await self._execute_shell_command(cmd)
