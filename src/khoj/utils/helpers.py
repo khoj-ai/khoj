@@ -918,8 +918,10 @@ def convert_image_data_uri(image_data_uri: str, target_format: str = "png") -> s
     Convert image (in data URI) to target format.
 
     Target format can be png, jpg, webp etc.
-    Returns the converted image as a data URI.
+    Returns the converted image as a data URI, or returns non-data URLs unchanged.
     """
+    if not image_data_uri.startswith("data:") or "," not in image_data_uri:
+        return image_data_uri
     base64_data = image_data_uri.split(",", 1)[1]
     image_type = image_data_uri.split(";")[0].split(":")[1].split("/")[1]
     if image_type.lower() == target_format.lower():

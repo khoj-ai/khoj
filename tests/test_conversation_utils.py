@@ -1,6 +1,8 @@
 from copy import deepcopy
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
+import pytest
 import tiktoken
 from langchain_core.messages.chat import ChatMessage
 from pydantic import BaseModel
@@ -8,9 +10,14 @@ from pydantic import BaseModel
 from khoj.database.models import ChatMessageModel, Context
 from khoj.processor.conversation import utils
 from khoj.processor.conversation.openai import gpt
-from khoj.processor.conversation.openai.utils import get_structured_output_support, supports_tool_calling
+from khoj.processor.conversation.openai.utils import (
+    format_message_for_api,
+    get_structured_output_support,
+    supports_tool_calling,
+)
 from khoj.processor.conversation.utils import StructuredOutputSupport
-from khoj.utils.helpers import ToolDefinition
+from khoj.routers import helpers as router_helpers
+from khoj.utils.helpers import ToolDefinition, convert_image_data_uri
 
 
 class TestTruncateMessage:
@@ -322,6 +329,75 @@ class TestGetStructuredOutputSupport:
             json_kwargs = mock_complete.call_args.kwargs["model_kwargs"]
             assert json_kwargs["response_format"] == {"type": "json_object"}
             assert "tools" not in json_kwargs
+
+
+class TestImageMessageFormattingAndVisionFallback:
+    def test_http_image_url_preserved_for_openai_compatible_api(self):
+        image_url = "https://images.example.com/user/1/sample.webp"
+        assert convert_image_data_uri(image_url, target_format="png") == image_url
+
+        msg = ChatMessage(
+            role="user",
+            content=[
+                {"type": "text", "text": "What is in this image?"},
+                {"type": "image_url", "image_url": {"url": image_url}},
+            ],
+        )
+        formatted = format_message_for_api(
+            [msg],
+            model_name="accounts/fireworks/routers/deepseek-v4p1-flash-1214-ultrafast",
+            api_base_url="https://api.fireworks.ai/inference/v1",
+        )
+        assert formatted[0]["content"][1]["image_url"]["url"] == image_url
+
+    @pytest.mark.asyncio
+    async def test_vision_fallback_skips_non_vision_models(self):
+        text_only_model = SimpleNamespace(
+            id=1, name="text-only", model_type="openai", tokenizer=None, vision_enabled=False
+        )
+        failing_vision_model = SimpleNamespace(
+            id=2, name="vision-primary", model_type="anthropic", tokenizer=None, vision_enabled=True
+        )
+        healthy_vision_model = SimpleNamespace(
+            id=3, name="vision-fallback", model_type="openai", tokenizer=None, vision_enabled=True
+        )
+
+        attempted = []
+
+        def fake_send_message_to_model(chat_model, **kwargs):
+            attempted.append(chat_model.name)
+            if chat_model.name == "vision-primary":
+                raise RuntimeError("404 model not found")
+            return "ok"
+
+        with (
+            patch.object(
+                router_helpers.ConversationAdapters, "aget_default_chat_model", AsyncMock(return_value=text_only_model)
+            ),
+            patch.object(
+                router_helpers.ConversationAdapters,
+                "aget_vision_enabled_config",
+                AsyncMock(return_value=failing_vision_model),
+            ),
+            patch.object(
+                router_helpers.ConversationAdapters, "aget_chat_model_slot", AsyncMock(return_value="chat_default")
+            ),
+            patch.object(
+                router_helpers.ConversationAdapters,
+                "aget_chat_models_with_fallbacks",
+                AsyncMock(return_value=[text_only_model, healthy_vision_model]),
+            ),
+            patch.object(router_helpers.ConversationAdapters, "aget_max_context_size", AsyncMock(return_value=8192)),
+            patch.object(router_helpers, "is_retryable_exception", return_value=True),
+            patch.object(router_helpers, "send_message_to_model", side_effect=fake_send_message_to_model),
+        ):
+            result = await router_helpers.send_message_to_model_wrapper(
+                query="describe this",
+                query_images=["https://images.example.com/1.webp"],
+            )
+
+        assert result == "ok"
+        assert attempted == ["vision-primary", "vision-fallback"]
 
 
 def generate_content(count, suffix=""):

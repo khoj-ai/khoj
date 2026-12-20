@@ -1676,6 +1676,8 @@ async def send_message_to_model_wrapper(
     fallback_models = await ConversationAdapters.aget_chat_models_with_fallbacks(slot)
     # Filter out the primary model from fallbacks to avoid duplicate attempts
     fallback_models = [m for m in fallback_models if m.id != primary_chat_model.id]
+    if query_images:
+        fallback_models = [m for m in fallback_models if m.vision_enabled]
 
     # Build list of models to try: primary first, then fallbacks
     models_to_try = [primary_chat_model] + fallback_models
@@ -1698,7 +1700,7 @@ async def send_message_to_model_wrapper(
             model_type=chat_model.model_type,
             tokenizer_name=chat_model.tokenizer,
             max_prompt_size=max_tokens,
-            vision_enabled=chat_model.vision_enabled if not query_images else vision_available,
+            vision_enabled=chat_model.vision_enabled,
         )
 
         try:

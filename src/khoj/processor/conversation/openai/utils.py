@@ -756,10 +756,12 @@ def format_message_for_api(raw_messages: List[ChatMessage], model_name: str, api
             assistant_texts = []
             has_images = False
             for idx, part in enumerate(message.content):
-                # Convert images to PNG format if message to be sent to non OpenAI API
+                # Convert data-URI images to PNG format if message to be sent to non OpenAI API
                 if part.get("type") == "image_url":
                     has_images = True
-                    part["image_url"]["url"] = convert_image_data_uri(part["image_url"]["url"], target_format="png")
+                    image_url = part["image_url"]["url"]
+                    if image_url.startswith("data:"):
+                        part["image_url"]["url"] = convert_image_data_uri(image_url, target_format="png")
                 # Deepinfra API does not support text content list in assistant messages
                 # So we merge text content list into a single text string
                 if (
