@@ -235,7 +235,7 @@ def makelist(file, filename, start_line: int = 1, ancestry_lines: int = 0) -> Li
     # write out intro node before headings
     # this is done at the end to allow collating all title lines
     if introtext:
-        thisNode = Orgnode(level, file_title, introtext, tags)
+        thisNode = Orgnode("", file_title, introtext, [])
         nodelist = [thisNode] + nodelist
     # write out last heading node
     if heading:
