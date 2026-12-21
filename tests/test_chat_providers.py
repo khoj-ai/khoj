@@ -504,6 +504,25 @@ def test_anthropic_does_not_prefill_json_response(model_api):
     assert json.loads(response.text) == {"answer": 391}
 
 
+def test_anthropic_formats_consecutive_system_messages():
+    # Arrange
+    messages = [
+        ChatMessage(role="system", content="Be terse."),
+        ChatMessage(role="system", content="Answer in one word."),
+        ChatMessage(role="user", content="What is 17*23?"),
+    ]
+
+    # Act
+    formatted_messages, system = anthropic_utils.format_messages_for_anthropic(messages)
+
+    # Assert
+    assert "Be terse." in system[0]["text"]
+    assert "Answer in one word." in system[0]["text"]
+    assert [message["role"] for message in formatted_messages] == ["user"]
+    assert formatted_messages[0]["content"] == [{"type": "text", "text": "What is 17*23?"}]
+    assert [message.role for message in messages] == ["system", "system", "user"]
+
+
 def test_anthropic_gets_structured_output_with_thinking(model_api):
     # Arrange
     model_api.reply_sse(anthropic_events([THINKING_BLOCK, text_block('{"answer": 391}')]), named=True)

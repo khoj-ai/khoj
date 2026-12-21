@@ -250,13 +250,16 @@ def format_messages_for_anthropic(raw_messages: list[ChatMessage], system_prompt
     # Extract system prompt
     system_prompt = system_prompt or ""
     messages = deepcopy(raw_messages)
+    non_system_messages = []
     for message in messages:
         if message.role == "system":
             if isinstance(message.content, list):
                 system_prompt += "\n".join([part["text"] for part in message.content if part["type"] == "text"])
             else:
                 system_prompt += message.content
-            messages.remove(message)
+        else:
+            non_system_messages.append(message)
+    messages = non_system_messages
     if not is_none_or_empty(system_prompt):
         system = [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
     else:
