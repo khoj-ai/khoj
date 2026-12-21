@@ -242,6 +242,24 @@ def test_natual_date_extraction():
     extracted_dates = DateFilter().extract_dates("head 31st march 84 tail")
     assert datetime(1984, 3, 31, 0, 0, 0) in extracted_dates, "Expected natural date with 2-digit year to be extracted"
 
+    # The "st" in August is part of the month name, not an ordinal suffix,
+    # so full August dates extract like any other month.
+    extracted_dates = DateFilter().extract_dates("head August 15 2024 tail")
+    assert datetime(2024, 8, 15, 0, 0, 0) in extracted_dates, "Expected August date to be extracted"
+
+    extracted_dates = DateFilter().extract_dates("head 15 August 2024 tail")
+    assert datetime(2024, 8, 15, 0, 0, 0) in extracted_dates, "Expected August date to be extracted"
+
+    extracted_dates = DateFilter().extract_dates("head 1st August 2024 tail")
+    assert datetime(2024, 8, 1, 0, 0, 0) in extracted_dates, "Expected August date with ordinal to be extracted"
+
+    extracted_dates = DateFilter().extract_dates("head August 2024 tail")
+    assert extracted_dates == [datetime(2024, 8, 1, 0, 0, 0)], "Expected partial August date to be extracted"
+
+    # Ordinal suffixes are matched case-insensitively, like the date itself.
+    extracted_dates = DateFilter().extract_dates("head 2ND April 1984 tail")
+    assert datetime(1984, 4, 2, 0, 0, 0) in extracted_dates, "Expected uppercase ordinal to be extracted"
+
     extracted_dates = DateFilter().extract_dates("head April 1984 tail")
     assert extracted_dates == [datetime(1984, 4, 1, 0, 0, 0)], "Expected partial natural date to be extracted"
 
