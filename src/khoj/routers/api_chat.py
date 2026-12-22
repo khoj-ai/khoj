@@ -74,6 +74,7 @@ from khoj.routers.helpers import (
     get_message_from_queue,
     is_query_empty,
     is_ready_to_chat,
+    parse_chat_event,
     read_chat_stream,
     search_documents,
     update_telemetry_state,
@@ -1676,8 +1677,8 @@ async def process_chat_request(
         async for event in response_iterator:
             if not event:
                 continue
-            elif event.startswith("{") and event.endswith("}"):
-                evt_json = json.loads(event)
+            evt_json = parse_chat_event(event)
+            if evt_json is not None:
                 if evt_json["type"] == ChatEvent.END_LLM_RESPONSE.value:
                     # Flush remaining buffer content on end llm response event
                     chunks = "".join([chunk async for chunk in flush_message_buffer()])

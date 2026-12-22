@@ -2726,7 +2726,35 @@ Manage your automations [here](/automations).
     """.strip()
 
 
+def parse_chat_event(raw_chunk: str, allowed_types: Optional[Set[ChatEvent]] = None) -> Optional[Dict[str, Any]]:
+    """Return a parsed protocol event, or None when the chunk is normal model text."""
+    if not (raw_chunk.startswith("{") and raw_chunk.endswith("}")):
+        return None
+    try:
+        event = json.loads(raw_chunk)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(event, dict) or "type" not in event or "data" not in event:
+        return None
+    try:
+        event_type = ChatEvent(event["type"])
+    except ValueError:
+        return None
+    if event_type == ChatEvent.MESSAGE:
+        return None
+    if allowed_types is not None and event_type not in allowed_types:
+        return None
+    return event
+
+
 class MessageProcessor:
+    non_stream_event_types = {
+        ChatEvent.REFERENCES,
+        ChatEvent.METADATA,
+        ChatEvent.USAGE,
+        ChatEvent.GENERATED_ASSETS,
+    }
+
     def __init__(self):
         self.references = {}
         self.usage = {}
@@ -2736,15 +2764,10 @@ class MessageProcessor:
         self.generated_mermaidjs_diagram = []
 
     def convert_message_chunk_to_json(self, raw_chunk: str) -> Dict[str, Any]:
-        if raw_chunk.startswith("{") and raw_chunk.endswith("}"):
-            try:
-                json_chunk = json.loads(raw_chunk)
-                if "type" not in json_chunk:
-                    json_chunk = {"type": "message", "data": json_chunk}
-                return json_chunk
-            except json.JSONDecodeError:
-                return {"type": "message", "data": raw_chunk}
-        elif raw_chunk:
+        event = parse_chat_event(raw_chunk, allowed_types=self.non_stream_event_types)
+        if event is not None:
+            return event
+        if raw_chunk:
             return {"type": "message", "data": raw_chunk}
         return {"type": "", "data": ""}
 
@@ -2761,15 +2784,24 @@ class MessageProcessor:
         elif chunk_type == ChatEvent.MESSAGE:
             chunk_data = chunk["data"]
             if isinstance(chunk_data, dict):
-                self.raw_response = self.handle_json_response(chunk_data)
+                handled_response = self.handle_json_response(chunk_data)
+                if handled_response is not None:
+                    self.raw_response = handled_response
+                else:
+                    self.raw_response += json.dumps(chunk_data)
             elif (
                 isinstance(chunk_data, str) and chunk_data.strip().startswith("{") and chunk_data.strip().endswith("}")
             ):
                 try:
                     json_data = json.loads(chunk_data.strip())
-                    self.raw_response = self.handle_json_response(json_data)
                 except json.JSONDecodeError:
                     self.raw_response += chunk_data
+                else:
+                    handled_response = self.handle_json_response(json_data)
+                    if handled_response is not None:
+                        self.raw_response = handled_response
+                    else:
+                        self.raw_response += chunk_data
             else:
                 self.raw_response += chunk_data
         elif chunk_type == ChatEvent.GENERATED_ASSETS:
@@ -2783,12 +2815,12 @@ class MessageProcessor:
                     elif key == "mermaidjsDiagram":
                         self.generated_mermaidjs_diagram = chunk_data[key]
 
-    def handle_json_response(self, json_data: Dict[str, str]) -> str | Dict[str, str]:
+    def handle_json_response(self, json_data: Dict[str, str]) -> Optional[str | Dict[str, str]]:
         if "image" in json_data or "details" in json_data:
             return json_data
         if "response" in json_data:
             return json_data["response"]
-        return json_data
+        return None
 
 
 async def read_chat_stream(response_iterator: AsyncGenerator[str, None]) -> Dict[str, Any]:

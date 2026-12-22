@@ -34,34 +34,39 @@ interface MessageChunk {
     data: string | object;
 }
 
+const CHAT_EVENT_TYPES = new Set([
+    "status",
+    "thought",
+    "references",
+    "metadata",
+    "generated_assets",
+    "start_llm_response",
+    "end_llm_response",
+    "end_response",
+    "usage",
+]);
+
 export function convertMessageChunkToJson(chunk: string): MessageChunk {
     if (chunk.startsWith("{") && chunk.endsWith("}")) {
         try {
             const jsonChunk = JSON.parse(chunk);
-            if (!jsonChunk.type) {
-                return {
-                    type: "message",
-                    data: jsonChunk,
-                };
+            if (jsonChunk && typeof jsonChunk === "object" && CHAT_EVENT_TYPES.has(jsonChunk.type)) {
+                return jsonChunk;
             }
-            return jsonChunk;
         } catch (error) {
-            return {
-                type: "message",
-                data: chunk,
-            };
+            // Fall through and treat unparsable JSON as plain message text.
         }
-    } else if (chunk.length > 0) {
+    }
+    if (chunk.length > 0) {
         return {
             type: "message",
             data: chunk,
         };
-    } else {
-        return {
-            type: "message",
-            data: "",
-        };
     }
+    return {
+        type: "message",
+        data: "",
+    };
 }
 
 function handleJsonResponse(chunkData: any) {
@@ -134,31 +139,43 @@ export function processMessageChunk(
         }
     } else if (chunk.type === "message") {
         const chunkData = chunk.data;
-        // Here, handle if the response is a JSON response with an image, but the intentType is excalidraw
+        // Here, handle if the response is a legacy JSON response with an image/description
         if (chunkData !== null && typeof chunkData === "object") {
-            let responseWithIntent = handleJsonResponse(chunkData);
+            const objectChunk = chunkData as any;
+            if (objectChunk.image || objectChunk.detail || objectChunk.response) {
+                let responseWithIntent = handleJsonResponse(objectChunk);
 
-            if (responseWithIntent.intentType && responseWithIntent.intentType === "excalidraw") {
-                currentMessage.rawResponse = responseWithIntent.response;
+                if (responseWithIntent.intentType && responseWithIntent.intentType === "excalidraw") {
+                    currentMessage.rawResponse = responseWithIntent.response;
+                } else {
+                    currentMessage.rawResponse += responseWithIntent.response;
+                }
+
+                currentMessage.intentType = responseWithIntent.intentType;
+                currentMessage.inferredQueries = responseWithIntent.inferredQueries;
             } else {
-                currentMessage.rawResponse += responseWithIntent.response;
+                currentMessage.rawResponse += JSON.stringify(chunkData);
             }
-
-            currentMessage.intentType = responseWithIntent.intentType;
-            currentMessage.inferredQueries = responseWithIntent.inferredQueries;
         } else if (
             typeof chunkData === "string" &&
             chunkData.trim()?.startsWith("{") &&
             chunkData.trim()?.endsWith("}")
         ) {
+            let legacyResponse: ResponseWithIntent | null = null;
             try {
                 const jsonData = JSON.parse(chunkData.trim());
-                let responseWithIntent = handleJsonResponse(jsonData);
-                currentMessage.rawResponse += responseWithIntent.response;
-                currentMessage.intentType = responseWithIntent.intentType;
-                currentMessage.inferredQueries = responseWithIntent.inferredQueries;
+                if (jsonData && (jsonData.image || jsonData.detail || jsonData.response)) {
+                    legacyResponse = handleJsonResponse(jsonData);
+                }
             } catch (e) {
-                currentMessage.rawResponse += JSON.stringify(chunkData);
+                legacyResponse = null;
+            }
+            if (legacyResponse !== null) {
+                currentMessage.rawResponse += legacyResponse.response;
+                currentMessage.intentType = legacyResponse.intentType;
+                currentMessage.inferredQueries = legacyResponse.inferredQueries;
+            } else {
+                currentMessage.rawResponse += chunkData;
             }
         } else {
             currentMessage.rawResponse += chunkData;
