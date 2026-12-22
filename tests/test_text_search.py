@@ -6,7 +6,7 @@ import os
 import pytest
 
 from khoj.database.adapters import EntryAdapters, aget_default_search_model
-from khoj.database.models import Entry, GithubConfig, KhojUser, SearchModelConfig
+from khoj.database.models import Entry, EntryDates, GithubConfig, KhojUser, SearchModelConfig
 from khoj.processor.content.github.github_to_entries import GithubToEntries
 from khoj.processor.content.org_mode.org_to_entries import OrgToEntries
 from khoj.processor.content.text_to_entries import TextToEntries
@@ -420,3 +420,55 @@ async def test_aget_default_search_model_creates_model_if_none_configured():
 def verify_embeddings(expected_count, user):
     embeddings = Entry.objects.filter(user=user, file_type="org").count()
     assert embeddings == expected_count
+
+
+@pytest.mark.django_db
+def test_date_filter_uses_exclusive_upper_bound(default_user: KhojUser):
+    # Arrange
+    search_model = SearchModelConfig.objects.first() or SearchModelConfig.objects.create()
+    jan1_entry, jan2_entry = Entry.objects.bulk_create(
+        [
+            Entry(
+                user=default_user,
+                embeddings=[0.0] * 384,
+                raw="meeting on 1984-01-01",
+                compiled="meeting on 1984-01-01",
+                hashed_value="date-filter-jan1",
+                file_path="jan1.txt",
+                file_type="plaintext",
+                file_source="computer",
+                search_model=search_model,
+            ),
+            Entry(
+                user=default_user,
+                embeddings=[0.0] * 384,
+                raw="meeting on 1984-01-02",
+                compiled="meeting on 1984-01-02",
+                hashed_value="date-filter-jan2",
+                file_path="jan2.txt",
+                file_type="plaintext",
+                file_source="computer",
+                search_model=search_model,
+            ),
+        ]
+    )
+    from datetime import date
+
+    EntryDates.objects.create(date=date(1984, 1, 1), entry=jan1_entry)
+    EntryDates.objects.create(date=date(1984, 1, 2), entry=jan2_entry)
+
+    # Act
+    same_day = list(
+        EntryAdapters.apply_filters(default_user, 'meeting dt:"1984-01-01"').values_list("file_path", flat=True)
+    )
+    before_jan2 = list(
+        EntryAdapters.apply_filters(default_user, 'meeting dt<"1984-01-02"').values_list("file_path", flat=True)
+    )
+    through_jan1 = list(
+        EntryAdapters.apply_filters(default_user, 'meeting dt<="1984-01-01"').values_list("file_path", flat=True)
+    )
+
+    # Assert
+    assert same_day == ["jan1.txt"]
+    assert before_jan2 == ["jan1.txt"]
+    assert through_jan1 == ["jan1.txt"]

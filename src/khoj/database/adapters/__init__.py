@@ -2183,9 +2183,9 @@ class EntryAdapters:
                 formatted_min_date = date.fromtimestamp(min_date).strftime("%Y-%m-%d")
                 q_filter_terms &= Q(embeddings_dates__date__gte=formatted_min_date)
             if max_date is not None:
-                # Convert the max_date timestamp to yyyy-mm-dd format
+                # max_date is an exclusive upper bound (start of the next day/boundary day)
                 formatted_max_date = date.fromtimestamp(max_date).strftime("%Y-%m-%d")
-                q_filter_terms &= Q(embeddings_dates__date__lte=formatted_max_date)
+                q_filter_terms &= Q(embeddings_dates__date__lt=formatted_max_date)
 
         relevant_entries = Entry.objects.filter(owner_filter).filter(q_filter_terms)
         if file_type_filter:
