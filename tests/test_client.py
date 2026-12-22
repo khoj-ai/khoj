@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from khoj.configure import configure_routes
 from khoj.database.adapters import EntryAdapters
-from khoj.database.models import KhojApiUser, KhojUser
+from khoj.database.models import Entry, FileObject, KhojApiUser, KhojUser
 from khoj.processor.content.org_mode.org_to_entries import OrgToEntries
 from khoj.search_type import text_search
 from khoj.utils import state
@@ -561,3 +561,36 @@ def get_medium_size_sample_files_data():
             ("path/to/filename.org", big_text, "text/org"),
         )
     ]
+
+
+# ----------------------------------------------------------------------------------------------------
+@pytest.mark.django_db(transaction=True)
+def test_delete_all_content_removes_file_objects(fastapi_app: FastAPI, api_user: KhojApiUser):
+    # Arrange
+    state.anonymous_mode = False
+    user = api_user.user
+    FileObject.objects.create(user=user, file_name="plan.txt", raw_text="secret plan")
+    Entry.objects.bulk_create(
+        [
+            Entry(
+                user=user,
+                embeddings=[0.0] * 384,
+                raw="secret plan",
+                compiled="secret plan",
+                hashed_value="delete-all-file-objects-entry",
+                file_path="plan.txt",
+                file_type="plaintext",
+                file_source="computer",
+            )
+        ]
+    )
+    client = TestClient(fastapi_app)
+    headers = {"Authorization": f"Bearer {api_user.token}"}
+
+    # Act
+    response = client.delete("/api/content/type/all", headers=headers)
+
+    # Assert
+    assert response.status_code == 200
+    assert Entry.objects.filter(user=user).count() == 0
+    assert FileObject.objects.filter(user=user).count() == 0

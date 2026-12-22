@@ -388,6 +388,7 @@ async def delete_content_type(
         raise ValueError(f"Unsupported content type: {content_type}")
     if content_type == "all":
         await EntryAdapters.adelete_all_entries(user)
+        await FileObjectAdapters.adelete_all_file_objects(user)
     else:
         # Delete file objects of the given type
         file_list = await sync_to_async(list)(EntryAdapters.get_all_filenames_by_type(user, content_type))  # type: ignore[call-arg]
