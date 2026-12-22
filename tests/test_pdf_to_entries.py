@@ -179,3 +179,21 @@ def create_file(tmp_path, entry=None, filename="document.pdf"):
     if entry:
         pdf_file.write_text(entry)
     return pdf_file
+
+
+@pytest.mark.django_db
+def test_pdf_file_object_stores_joined_text(search_config, default_user):
+    from khoj.database.models import FileObject
+    from khoj.search_type import text_search
+
+    with open("tests/data/pdf/multipage.pdf", "rb") as f:
+        pdf_bytes = f.read()
+    pdf_path = "tests/data/pdf/multipage.pdf"
+
+    file_to_text_map, _ = PdfToEntries.extract_pdf_entries({pdf_path: pdf_bytes})
+    text_search.setup(PdfToEntries, {pdf_path: pdf_bytes}, regenerate=True, user=default_user)
+
+    file_object = FileObject.objects.get(user=default_user, file_name=pdf_path)
+    assert isinstance(file_object.raw_text, str)
+    assert file_object.raw_text == "\n\n".join(file_to_text_map[pdf_path])
+    assert "\n\n" in file_object.raw_text

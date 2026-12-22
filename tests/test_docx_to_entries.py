@@ -126,3 +126,21 @@ def test_extract_text_removes_tempfile_on_loader_error(monkeypatch, tracked_docx
     assert docx_texts == []
     assert len(tracked_docx_tempfiles) == 1
     assert not os.path.exists(tracked_docx_tempfiles[0].name)
+
+
+@pytest.mark.django_db
+def test_docx_file_object_stores_joined_text(search_config, default_user):
+    from khoj.database.models import FileObject
+    from khoj.search_type import text_search
+
+    with open("tests/data/docx/iceland.docx", "rb") as f:
+        docx_bytes = f.read()
+    docx_path = "tests/data/docx/iceland.docx"
+
+    file_to_text_map, _ = DocxToEntries.extract_docx_entries({docx_path: docx_bytes})
+    text_search.setup(DocxToEntries, {docx_path: docx_bytes}, regenerate=True, user=default_user)
+
+    file_object = FileObject.objects.get(user=default_user, file_name=docx_path)
+    assert isinstance(file_object.raw_text, str)
+    assert file_object.raw_text == "\n\n".join(file_to_text_map[docx_path])
+    assert file_object.raw_text.startswith("The Icelandic horse")

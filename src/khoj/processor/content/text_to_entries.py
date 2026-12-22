@@ -198,6 +198,8 @@ class TextToEntries(ABC):
                 # create or update text of each updated file indexed on DB
                 for modified_file in modified_files:
                     raw_text = file_to_text_map[modified_file]
+                    if isinstance(raw_text, (list, tuple)):
+                        raw_text = "\n\n".join(str(page) for page in raw_text)
                     file_object = FileObjectAdapters.get_file_object_by_name(user, modified_file)
                     if file_object:
                         FileObjectAdapters.update_raw_text(file_object, raw_text)
