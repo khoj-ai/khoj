@@ -490,10 +490,6 @@ async def convert_documents(
 
         file_data = get_file_content(file)
         if file_data.file_type in supported_files:
-            extracted_content = (
-                file_data.content.decode(file_data.encoding) if file_data.encoding else file_data.content
-            )
-
             if file_data.file_type == "docx":
                 entries_per_page = DocxToEntries.extract_text(file_data.content)
                 annotated_pages = [
@@ -508,8 +504,10 @@ async def convert_documents(
                 ]
                 extracted_content = "\n".join(annotated_pages)
             else:
-                # Convert content to string
-                extracted_content = extracted_content.decode("utf-8")
+                try:
+                    extracted_content = file_data.content.decode(file_data.encoding or "utf-8")
+                except (LookupError, UnicodeDecodeError):
+                    extracted_content = file_data.content.decode("utf-8", errors="replace")
 
             # Calculate size in bytes. Some of the content might be in bytes, some in str.
             if isinstance(extracted_content, str):

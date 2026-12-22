@@ -561,3 +561,23 @@ def get_medium_size_sample_files_data():
             ("path/to/filename.org", big_text, "text/org"),
         )
     ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_convert_document_with_charset_param(fastapi_app: FastAPI, api_user: KhojApiUser):
+    # Arrange
+    state.anonymous_mode = False
+    client = TestClient(fastapi_app)
+    headers = {"Authorization": f"Bearer {api_user.token}"}
+    files = [("files", ("note.md", b"# Hello", "text/markdown; charset=utf-8"))]
+
+    # Act
+    response = client.post("/api/content/convert", files=files, headers=headers)
+
+    # Assert
+    assert response.status_code == 200
+    converted = response.json()
+    assert len(converted) == 1
+    assert converted[0]["name"] == "note.md"
+    assert converted[0]["file_type"] == "markdown"
+    assert converted[0]["content"] == "# Hello"

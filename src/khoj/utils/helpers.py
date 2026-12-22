@@ -129,12 +129,18 @@ def fix_json_dict(json_dict: dict) -> dict:
     return json_dict
 
 
-def get_file_type(file_type: str, file_content: bytes) -> tuple[str, str]:
+def get_file_type(file_type: str | None, file_content: bytes) -> tuple[str, str | None]:
     "Get file type from file mime type"
 
-    # Extract encoding from file_type
-    encoding = file_type.split("=")[1].strip().lower() if ";" in file_type else None
-    file_type = file_type.split(";")[0].strip() if ";" in file_type else file_type
+    # Parse MIME type and parameters. Missing MIME types fall back to content detection below.
+    parts = [part.strip() for part in (file_type or "").split(";")]
+    mime_type = parts[0].lower()
+    encoding = None
+    for parameter in parts[1:]:
+        key, separator, value = parameter.partition("=")
+        if separator and key.strip().lower() == "charset":
+            encoding = value.strip().strip("\"'").lower() or None
+            break
 
     # Infer content type from reading file content
     try:
@@ -143,19 +149,19 @@ def get_file_type(file_type: str, file_content: bytes) -> tuple[str, str]:
         # Fallback to using just file type if content type cannot be inferred
         content_group = "unknown"
 
-    if file_type in ["text/markdown"]:
+    if mime_type in ["text/markdown"]:
         return "markdown", encoding
-    elif file_type in ["text/org"]:
+    elif mime_type in ["text/org"]:
         return "org", encoding
-    elif file_type in ["application/pdf"]:
+    elif mime_type in ["application/pdf"]:
         return "pdf", encoding
-    elif file_type in ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]:
+    elif mime_type in ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]:
         return "docx", encoding
-    elif file_type in ["image/jpeg"]:
+    elif mime_type in ["image/jpeg"]:
         return "image", encoding
-    elif file_type in ["image/png"]:
+    elif mime_type in ["image/png"]:
         return "image", encoding
-    elif file_type in ["image/webp"]:
+    elif mime_type in ["image/webp"]:
         return "image", encoding
     elif content_group in ["code", "text"]:
         return "plaintext", encoding

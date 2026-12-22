@@ -265,3 +265,17 @@ def test_configure_content_handles_missing_docx_key():
     success = configure_content(user=None, files=files, regenerate=False, t=SearchType.Docx)
 
     assert success is True
+
+
+def test_get_file_type_handles_missing_content_type():
+    file_type, encoding = helpers.get_file_type(None, b"hello world")
+
+    assert file_type == "plaintext"
+    assert encoding is None
+
+
+def test_get_file_type_parses_charset_with_other_parameters():
+    file_type, encoding = helpers.get_file_type("text/plain; charset=UTF-8; format=flowed", b"hello world")
+
+    assert file_type == "plaintext"
+    assert encoding == "utf-8"
