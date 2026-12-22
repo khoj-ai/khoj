@@ -94,19 +94,13 @@ async def update_memory(
             status_code=400,
         )
 
-    await memory.adelete()
-
-    # Create a new memory with the updated content
-    new_memory = await UserMemoryAdapters.save_memory(
-        user=user,
-        memory=new_content,
-    )
+    updated_memory = await UserMemoryAdapters.aupdate_memory(user=user, memory=memory, raw=new_content)
 
     return Response(
         content=json.dumps(
             {
-                "id": new_memory.id,
-                "raw": new_memory.raw,
+                "id": updated_memory.id,
+                "raw": updated_memory.raw,
             }
         ),
         media_type="application/json",

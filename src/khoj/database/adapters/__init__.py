@@ -2374,6 +2374,21 @@ class UserMemoryAdapters:
         return memory_instance
 
     @staticmethod
+    @arequire_valid_user
+    async def aupdate_memory(user: KhojUser, memory: UserMemory, raw: str) -> UserMemory:
+        """
+        Update an existing memory's content and embedding while preserving its id, agent scope and creation time.
+        """
+        embeddings_model = state.embeddings_model
+        model = await aget_default_search_model()
+        embeddings = await sync_to_async(embeddings_model[model.name].embed_query)(raw)
+        memory.raw = clean_text_for_db(raw)
+        memory.embeddings = embeddings
+        memory.search_model = model
+        await memory.asave()
+        return memory
+
+    @staticmethod
     @require_valid_user
     async def search_memories(query: str, user: KhojUser, agent: Agent = None, limit: int = 10) -> list[UserMemory]:
         """
