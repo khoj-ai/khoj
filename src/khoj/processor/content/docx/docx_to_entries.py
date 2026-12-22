@@ -70,14 +70,15 @@ class DocxToEntries(TextToEntries):
             except Exception as e:
                 logger.warning(f"Unable to extract entries from file: {docx_file}")
                 logger.warning(e, exc_info=True)
-        return file_to_text_map, DocxToEntries.convert_docx_entries_to_maps(entries, dict(entry_to_location_map))
+        return file_to_text_map, DocxToEntries.convert_docx_entries_to_maps(entries, entry_to_location_map)
 
     @staticmethod
     def convert_docx_entries_to_maps(parsed_entries: List[str], entry_to_file_map) -> List[Entry]:
         """Convert each DOCX entry into a dictionary"""
         entries = []
-        for parsed_entry in parsed_entries:
-            entry_filename = entry_to_file_map[parsed_entry]
+        if isinstance(entry_to_file_map, dict):
+            entry_to_file_map = list(entry_to_file_map.items())
+        for parsed_entry, (_, entry_filename) in zip(parsed_entries, entry_to_file_map, strict=True):
             # Append base filename to compiled entry for context to model
             heading = f"{entry_filename}\n"
             compiled_entry = f"{heading}{parsed_entry}"

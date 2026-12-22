@@ -126,3 +126,12 @@ def test_extract_text_removes_tempfile_on_loader_error(monkeypatch, tracked_docx
     assert docx_texts == []
     assert len(tracked_docx_tempfiles) == 1
     assert not os.path.exists(tracked_docx_tempfiles[0].name)
+
+
+def test_identical_docx_files_keep_their_own_attribution():
+    with open("tests/data/docx/iceland.docx", "rb") as f:
+        docx_bytes = f.read()
+
+    _, entries = DocxToEntries.extract_docx_entries({"a.docx": docx_bytes, "b.docx": docx_bytes})
+
+    assert sorted(entry.file for entry in entries) == ["a.docx", "b.docx"]

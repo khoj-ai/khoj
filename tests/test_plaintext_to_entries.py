@@ -34,7 +34,7 @@ def test_parse_html_plaintext_file(tmp_path):
     "Ensure HTML files are parsed correctly"
     # Arrange
     raw_entry = dedent(
-        f"""
+        """
         <html>
         <head><title>Test HTML</title></head>
         <body>
@@ -97,3 +97,14 @@ def create_file(tmp_path: Path, entry=None, filename="test.md"):
     if entry:
         file_.write_text(entry)
     return file_
+
+
+def test_identical_plaintext_files_keep_their_own_attribution():
+    data = {"a.txt": "identical content here", "b.txt": "identical content here"}
+
+    _, entries = PlaintextToEntries.extract_plaintext_entries(data)
+
+    assert [(entry.file, entry.raw) for entry in entries] == [
+        ("a.txt", "identical content here"),
+        ("b.txt", "identical content here"),
+    ]

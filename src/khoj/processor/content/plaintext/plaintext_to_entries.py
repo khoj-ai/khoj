@@ -74,7 +74,7 @@ class PlaintextToEntries(TextToEntries):
                 logger.warning(e, exc_info=True)
 
         # Extract Entries from specified plaintext files
-        return file_to_text_map, PlaintextToEntries.convert_text_files_to_entries(entries, dict(entry_to_file_map))
+        return file_to_text_map, PlaintextToEntries.convert_text_files_to_entries(entries, entry_to_file_map)
 
     @staticmethod
     def process_single_plaintext_file(
@@ -90,11 +90,14 @@ class PlaintextToEntries(TextToEntries):
         return entries, entry_to_file_map
 
     @staticmethod
-    def convert_text_files_to_entries(parsed_entries: List[str], entry_to_file_map: dict[str, str]) -> List[Entry]:
+    def convert_text_files_to_entries(
+        parsed_entries: List[str], entry_to_file_map: list[Tuple[str, str]] | dict[str, str]
+    ) -> List[Entry]:
         "Convert each plaintext file into an entry"
         entries: List[Entry] = []
-        for parsed_entry in parsed_entries:
-            raw_filename = entry_to_file_map[parsed_entry]
+        if isinstance(entry_to_file_map, dict):
+            entry_to_file_map = list(entry_to_file_map.items())
+        for parsed_entry, (_, raw_filename) in zip(parsed_entries, entry_to_file_map, strict=True):
             # Check if raw_filename is a URL. If so, save it as is. If not, convert it to a Path.
             if isinstance(raw_filename, str) and re.search(r"^https?://", raw_filename):
                 # Escape the URL to avoid issues with special characters

@@ -222,4 +222,4 @@ class GithubToEntries(TextToEntries):
             entries, entry_to_file_map = PlaintextToEntries.process_single_plaintext_file(
                 doc["content"], doc["path"], entries, entry_to_file_map
             )
-        return entries, dict(entry_to_file_map)
+        return entries, entry_to_file_map

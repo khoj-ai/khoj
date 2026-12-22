@@ -94,14 +94,15 @@ class ImageToEntries(TextToEntries):
             finally:
                 if tmp_file and os.path.exists(tmp_file):
                     os.remove(tmp_file)
-        return file_to_text_map, ImageToEntries.convert_image_entries_to_maps(entries, dict(entry_to_location_map))
+        return file_to_text_map, ImageToEntries.convert_image_entries_to_maps(entries, entry_to_location_map)
 
     @staticmethod
     def convert_image_entries_to_maps(parsed_entries: List[str], entry_to_file_map) -> List[Entry]:
         "Convert each image entries into a dictionary"
         entries = []
-        for parsed_entry in parsed_entries:
-            entry_filename = entry_to_file_map[parsed_entry]
+        if isinstance(entry_to_file_map, dict):
+            entry_to_file_map = list(entry_to_file_map.items())
+        for parsed_entry, (_, entry_filename) in zip(parsed_entries, entry_to_file_map, strict=True):
             # Append base filename to compiled entry for context to model
             heading = f"{entry_filename}\n"
             compiled_entry = f"{heading}{parsed_entry}"

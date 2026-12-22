@@ -17,3 +17,12 @@ def test_jpg_to_jsonl():
     entries = ImageToEntries.extract_image_entries(image_files=data)
     assert len(entries) == 2
     assert "investments" in entries[1][0].raw
+
+
+def test_identical_image_text_keeps_its_own_attribution():
+    entries = ImageToEntries.convert_image_entries_to_maps(
+        ["same extracted text", "same extracted text"],
+        [("same extracted text", "a.png"), ("same extracted text", "b.png")],
+    )
+
+    assert [entry.file for entry in entries] == ["a.png", "b.png"]
