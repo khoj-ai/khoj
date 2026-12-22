@@ -58,7 +58,7 @@ class GithubToEntries(TextToEntries):
         for repo in self.config.repos:
             current_entries += self.process_repo(repo)
 
-        return self.update_entries_with_ids(current_entries, user=user)
+        return self.update_entries_with_ids(current_entries, user=user, regenerate=regenerate)
 
     def process_repo(self, repo: GithubRepoConfig):
         repo_url = f"https://api.github.com/repos/{repo.owner}/{repo.name}"
@@ -99,7 +99,7 @@ class GithubToEntries(TextToEntries):
 
         return current_entries
 
-    def update_entries_with_ids(self, current_entries, user: KhojUser = None):
+    def update_entries_with_ids(self, current_entries, user: KhojUser = None, regenerate: bool = False):
         # Identify, mark and merge any new entries with previous entries
         with timer("Identify new or updated entries", logger):
             num_new_embeddings, num_deleted_embeddings = self.update_embeddings(
@@ -109,6 +109,8 @@ class GithubToEntries(TextToEntries):
                 DbEntry.EntrySource.GITHUB,
                 key="compiled",
                 logger=logger,
+                regenerate=regenerate,
+                delete_stale_entries=True,
             )
 
         return num_new_embeddings, num_deleted_embeddings

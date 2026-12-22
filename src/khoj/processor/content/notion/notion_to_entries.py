@@ -113,7 +113,7 @@ class NotionToEntries(TextToEntries):
 
         current_entries = TextToEntries.split_entries_by_max_tokens(current_entries, max_tokens=256)
 
-        return self.update_entries_with_ids(current_entries, user=user)
+        return self.update_entries_with_ids(current_entries, user=user, regenerate=regenerate)
 
     def process_page(self, page):
         page_id = page["id"]
@@ -244,7 +244,7 @@ class NotionToEntries(TextToEntries):
             title = None
         return title, content
 
-    def update_entries_with_ids(self, current_entries, user: KhojUser = None):
+    def update_entries_with_ids(self, current_entries, user: KhojUser = None, regenerate: bool = False):
         # Identify, mark and merge any new entries with previous entries
         with timer("Identify new or updated entries", logger):
             num_new_embeddings, num_deleted_embeddings = self.update_embeddings(
@@ -254,6 +254,8 @@ class NotionToEntries(TextToEntries):
                 DbEntry.EntrySource.NOTION,
                 key="compiled",
                 logger=logger,
+                regenerate=regenerate,
+                delete_stale_entries=True,
             )
 
         return num_new_embeddings, num_deleted_embeddings

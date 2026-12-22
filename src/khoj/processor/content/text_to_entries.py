@@ -160,6 +160,7 @@ class TextToEntries(ABC):
         deletion_filenames: Set[str] = None,
         regenerate: bool = False,
         file_to_text_map: dict[str, str] = None,
+        delete_stale_entries: bool = False,
     ):
         with timer("Constructed current entry hashes in", logger):
             hashes_by_file = dict[str, set[str]]()
@@ -269,6 +270,17 @@ class TextToEntries(ABC):
                     deleted_count = EntryAdapters.delete_entry_by_file(user, file_path)
                     num_deleted_entries += deleted_count
                     FileObjectAdapters.delete_file_object_by_name(user, file_path)
+
+        if delete_stale_entries:
+            with timer("Deleted stale entries missing from source snapshot in", logger):
+                current_files = set(hashes_by_file)
+                if deletion_filenames:
+                    current_files |= set(deletion_filenames)
+                stale_entries = DbEntry.objects.filter(user=user, file_type=file_type).exclude(
+                    file_path__in=current_files
+                )
+                num_deleted_entries += stale_entries.count()
+                stale_entries.delete()
 
         return len(added_entries), num_deleted_entries
 
