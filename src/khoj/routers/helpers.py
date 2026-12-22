@@ -1526,11 +1526,9 @@ async def execute_search(
     for filter in [DateFilter(), WordFilter(), FileFilter()]:
         defiltered_query = filter.defilter(defiltered_query)
 
-    encoded_asymmetric_query = None
-    if t.value != SearchType.Image.value:
-        with timer("Encoding query took", logger=logger):
-            search_model = await sync_to_async(get_default_search_model)()
-            encoded_asymmetric_query = state.embeddings_model[search_model.name].embed_query(defiltered_query)
+    with timer("Encoding query took", logger=logger):
+        search_model = await sync_to_async(get_default_search_model)()
+        encoded_asymmetric_query = state.embeddings_model[search_model.name].embed_query(defiltered_query)
 
     # Use asyncio to run searches in parallel
     if t.value in [
@@ -1541,6 +1539,8 @@ async def execute_search(
         SearchType.Notion.value,
         SearchType.Plaintext.value,
         SearchType.Pdf.value,
+        SearchType.Image.value,
+        SearchType.Docx.value,
     ]:
         # query markdown notes
         search_tasks.append(

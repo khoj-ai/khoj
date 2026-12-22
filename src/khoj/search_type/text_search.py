@@ -26,6 +26,8 @@ search_type_to_embeddings_type = {
     SearchType.Markdown.value: DbEntry.EntryType.MARKDOWN,
     SearchType.Plaintext.value: DbEntry.EntryType.PLAINTEXT,
     SearchType.Pdf.value: DbEntry.EntryType.PDF,
+    SearchType.Image.value: DbEntry.EntryType.IMAGE,
+    SearchType.Docx.value: DbEntry.EntryType.DOCX,
     SearchType.Github.value: DbEntry.EntryType.GITHUB,
     SearchType.Notion.value: DbEntry.EntryType.NOTION,
     SearchType.All.value: None,

@@ -420,3 +420,72 @@ async def test_aget_default_search_model_creates_model_if_none_configured():
 def verify_embeddings(expected_count, user):
     embeddings = Entry.objects.filter(user=user, file_type="org").count()
     assert embeddings == expected_count
+
+
+def test_search_type_to_embeddings_type_maps_image_and_docx():
+    from khoj.database.models import Entry as DbEntry
+    from khoj.utils.config import SearchType
+
+    assert text_search.search_type_to_embeddings_type[SearchType.Image.value] == DbEntry.EntryType.IMAGE
+    assert text_search.search_type_to_embeddings_type[SearchType.Docx.value] == DbEntry.EntryType.DOCX
+
+
+@pytest.mark.anyio
+async def test_text_search_query_supports_image_and_docx(monkeypatch):
+    from khoj.database.models import Entry as DbEntry
+    from khoj.utils.config import SearchType
+
+    captured_file_types = []
+
+    class DummyHits(list):
+        def all(self):
+            return self
+
+    def fake_search_with_embeddings(**kwargs):
+        captured_file_types.append(kwargs["file_type_filter"])
+        return DummyHits()
+
+    monkeypatch.setattr(EntryAdapters, "search_with_embeddings", fake_search_with_embeddings)
+
+    for search_type in [SearchType.Image, SearchType.Docx]:
+        await text_search.query(
+            "test query",
+            user=None,
+            type=search_type,
+            question_embedding=[0.0] * 384,
+        )
+
+    assert captured_file_types == [DbEntry.EntryType.IMAGE, DbEntry.EntryType.DOCX]
+
+
+@pytest.mark.anyio
+async def test_execute_search_runs_for_image_and_docx_types(monkeypatch, default_user):
+    from types import SimpleNamespace
+
+    from khoj.routers import helpers
+    from khoj.utils import state
+    from khoj.utils.config import SearchType
+
+    queried_types = []
+
+    class DummyEmbeddings:
+        def embed_query(self, query):
+            return [0.0] * 384
+
+    async def fake_query(raw_query, user, type, question_embedding=None, max_distance=None, agent=None):
+        queried_types.append(type)
+        return []
+
+    monkeypatch.setattr(helpers, "get_default_search_model", lambda: SimpleNamespace(name="default"))
+    monkeypatch.setattr(state, "embeddings_model", {"default": DummyEmbeddings()})
+    monkeypatch.setattr(
+        state,
+        "cross_encoder_model",
+        {"default": SimpleNamespace(inference_server_enabled=lambda: False)},
+    )
+    monkeypatch.setattr(text_search, "query", fake_query)
+
+    await helpers.execute_search(default_user, "docx search", t=SearchType.Docx)
+    await helpers.execute_search(default_user, "image search", t=SearchType.Image)
+
+    assert queried_types == [SearchType.Docx, SearchType.Image]
