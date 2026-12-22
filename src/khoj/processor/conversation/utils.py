@@ -710,8 +710,11 @@ def generate_chatml_messages_with_context(
     lookback_turns = max_prompt_size // 750
 
     # Extract Chat History for Context
+    # Walk backwards so the most recent turns are kept when the history is longer than the lookback window.
     chatml_messages: List[ChatMessage] = []
-    for chat in chat_history:
+    max_lookback_turns = 3 * lookback_turns
+    for chat in reversed(chat_history):
+        chat_messages: List[ChatMessage] = []
         message_context = []
         message_attached_files = ""
 
@@ -759,7 +762,7 @@ def generate_chatml_messages_with_context(
 
         if not is_none_or_empty(message_context):
             reconstructed_context_message = ChatMessage(content=message_context, role="user")
-            chatml_messages.append(reconstructed_context_message)
+            chat_messages.append(reconstructed_context_message)
 
         # Add generated assets
         if not is_none_or_empty(chat.images) and role == "assistant":
@@ -773,7 +776,7 @@ def generate_chatml_messages_with_context(
             }
 
         if not is_none_or_empty(generated_assets):
-            chatml_messages.append(
+            chat_messages.append(
                 ChatMessage(
                     content=f"{prompts.generated_assets_context.format(generated_assets=yaml_dump(generated_assets))}\n",
                     role="user",
@@ -798,9 +801,11 @@ def generate_chatml_messages_with_context(
             role=role,
             additional_kwargs={"message_type": chat.intent.type if chat.intent else None},
         )
-        chatml_messages.append(reconstructed_message)
+        chat_messages.append(reconstructed_message)
 
-        if len(chatml_messages) >= 3 * lookback_turns:
+        # Prepend older turns so the messages stay in chronological order.
+        chatml_messages = chat_messages + chatml_messages
+        if len(chatml_messages) >= max_lookback_turns:
             break
 
     messages: list[ChatMessage] = []

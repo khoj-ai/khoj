@@ -270,6 +270,30 @@ class TestGenerateChatmlMessagesWithContext:
         assert "# URI: file://plans.org" in prompt
         assert "## Trip to Lisbon" in prompt
 
+    def test_keeps_most_recent_turns_when_history_exceeds_lookback(self):
+        # Arrange: 150 turns exceed the 240-message lookback window for a 60000 token prompt
+        chat_history = []
+        for turn in range(150):
+            chat_history += [
+                ChatMessageModel(by="you", message=f"question {turn}"),
+                ChatMessageModel(by="khoj", message=f"answer {turn}"),
+            ]
+
+        # Act
+        messages = utils.generate_chatml_messages_with_context(
+            user_message="latest question",
+            chat_history=chat_history,
+            max_prompt_size=60000,
+            model_name="gpt-4o",
+        )
+
+        # Assert: the newest turns are kept in chronological order and the oldest are dropped
+        prompt = str([message.content for message in messages])
+        assert "question 149" in prompt
+        assert "answer 149" in prompt
+        assert "question 0" not in prompt
+        assert prompt.index("question 149") < prompt.index("latest question")
+
 
 class TestGetStructuredOutputSupport:
     deepseek_api_base_url = "https://api.deepseek.com/v1"
