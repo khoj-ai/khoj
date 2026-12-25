@@ -799,3 +799,69 @@ def test_chat_model_default_effort_sent_to_model_api(
     # Assert
     assert effort_in_request(model_api.body) == expected_effort
     assert response.text == "391"
+
+
+# Anthropic Message Formatting
+# ----------------------------------------------------------------------------------------------------------------
+class TestFormatMessagesForAnthropic:
+    def test_consecutive_system_messages_are_both_extracted(self):
+        # Arrange
+        raw_messages = [
+            ChatMessage(role="system", content="System prompt one."),
+            ChatMessage(role="system", content="System prompt two."),
+            ChatMessage(role="user", content="Hello"),
+        ]
+
+        # Act
+        formatted_messages, system = anthropic_utils.format_messages_for_anthropic(raw_messages)
+
+        # Assert
+        assert "System prompt one." in system[0]["text"]
+        assert "System prompt two." in system[0]["text"]
+        assert [message["role"] for message in formatted_messages] == ["user"]
+        # Input messages must be left untouched
+        assert [message.role for message in raw_messages] == ["system", "system", "user"]
+
+    def test_system_message_followed_by_user_is_extracted(self):
+        # Arrange
+        raw_messages = [
+            ChatMessage(role="system", content="Be terse."),
+            ChatMessage(role="user", content="What is 17*23?"),
+            ChatMessage(role="assistant", content="391"),
+        ]
+
+        # Act
+        formatted_messages, system = anthropic_utils.format_messages_for_anthropic(raw_messages)
+
+        # Assert
+        assert system == [{"type": "text", "text": "Be terse.", "cache_control": {"type": "ephemeral"}}]
+        assert [message["role"] for message in formatted_messages] == ["user", "assistant"]
+        assert formatted_messages[0]["content"] == [{"type": "text", "text": "What is 17*23?"}]
+
+    def test_list_content_system_message_is_extracted(self):
+        # Arrange
+        raw_messages = [
+            ChatMessage(
+                role="system",
+                content=[{"type": "text", "text": "Part one."}, {"type": "text", "text": "Part two."}],
+            ),
+            ChatMessage(role="user", content="Hello"),
+        ]
+
+        # Act
+        formatted_messages, system = anthropic_utils.format_messages_for_anthropic(raw_messages)
+
+        # Assert
+        assert system[0]["text"] == "Part one.\nPart two."
+        assert [message["role"] for message in formatted_messages] == ["user"]
+
+    def test_no_system_messages_leaves_system_unset(self):
+        # Arrange
+        raw_messages = [ChatMessage(role="user", content="Hello")]
+
+        # Act
+        formatted_messages, system = anthropic_utils.format_messages_for_anthropic(raw_messages)
+
+        # Assert
+        assert system is None
+        assert formatted_messages == [{"role": "user", "content": [{"type": "text", "text": "Hello"}]}]

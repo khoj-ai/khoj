@@ -249,14 +249,17 @@ def format_messages_for_anthropic(raw_messages: list[ChatMessage], system_prompt
     """
     # Extract system prompt
     system_prompt = system_prompt or ""
-    messages = deepcopy(raw_messages)
-    for message in messages:
+    # Collect non-system messages into a new list instead of removing during iteration,
+    # which would skip consecutive system messages
+    messages = []
+    for message in deepcopy(raw_messages):
         if message.role == "system":
             if isinstance(message.content, list):
                 system_prompt += "\n".join([part["text"] for part in message.content if part["type"] == "text"])
             else:
                 system_prompt += message.content
-            messages.remove(message)
+        else:
+            messages.append(message)
     if not is_none_or_empty(system_prompt):
         system = [{"type": "text", "text": system_prompt, "cache_control": {"type": "ephemeral"}}]
     else:
