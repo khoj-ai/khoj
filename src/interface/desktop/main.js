@@ -449,7 +449,6 @@ const createWindow = (tab = 'settings.html') => {
       autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
-        nodeIntegration: true,
       }
     })
 
@@ -525,7 +524,6 @@ const createShortcutWindow = (tab = 'shortcut.html') => {
          frame: false,
          webPreferences: {
              preload: path.join(__dirname, 'preload.js'),
-             nodeIntegration: true,
          }
      });
      shortcutWin.setMenuBarVisibility(false);
@@ -694,7 +692,6 @@ function openAboutWindow() {
         show: false,
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
-            nodeIntegration: true,
         },
     });
 
