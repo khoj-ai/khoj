@@ -223,7 +223,9 @@ def completion_with_backoff(
         input_tokens = chunk.usage.prompt_tokens
         output_tokens = chunk.usage.completion_tokens
         if hasattr(chunk.usage, "prompt_tokens_details") and chunk.usage.prompt_tokens_details:
-            cache_read_tokens = chunk.usage.prompt_tokens_details.cached_tokens
+            # prompt_tokens includes the cached tokens. Bill them once, at the cache read rate
+            cache_read_tokens = chunk.usage.prompt_tokens_details.cached_tokens or 0
+            input_tokens -= cache_read_tokens
         if hasattr(chunk.usage, "completion_tokens_details") and chunk.usage.completion_tokens_details:
             output_tokens += chunk.usage.completion_tokens_details.reasoning_tokens
         cost = chunk.usage.model_extra.get("estimated_cost", 0)  # Estimated costs returned by DeepInfra API
@@ -358,7 +360,9 @@ async def chat_completion_with_backoff(
         input_tokens = final_chunk.usage.prompt_tokens
         output_tokens = final_chunk.usage.completion_tokens
         if hasattr(final_chunk.usage, "prompt_tokens_details") and final_chunk.usage.prompt_tokens_details:
-            cache_read_tokens = final_chunk.usage.prompt_tokens_details.cached_tokens
+            # prompt_tokens includes the cached tokens. Bill them once, at the cache read rate
+            cache_read_tokens = final_chunk.usage.prompt_tokens_details.cached_tokens or 0
+            input_tokens -= cache_read_tokens
         if hasattr(final_chunk.usage, "completion_tokens_details") and final_chunk.usage.completion_tokens_details:
             output_tokens += final_chunk.usage.completion_tokens_details.reasoning_tokens
         # Estimated costs returned by DeepInfra API
@@ -606,8 +610,12 @@ async def responses_chat_completion_with_backoff(
     input_tokens = last_final.usage.input_tokens if last_final and last_final.usage else 0
     output_tokens = last_final.usage.output_tokens if last_final and last_final.usage else 0
     cost = 0
+    cache_read_tokens = 0
+    if last_final and last_final.usage and last_final.usage.input_tokens_details:
+        cache_read_tokens = last_final.usage.input_tokens_details.cached_tokens
+        input_tokens -= cache_read_tokens
     tracer["usage"] = get_chat_usage_metrics(
-        model_name, input_tokens, output_tokens, usage=tracer.get("usage"), cost=cost
+        model_name, input_tokens, output_tokens, cache_read_tokens, usage=tracer.get("usage"), cost=cost
     )
 
     # If there are tool calls, package them into aggregated text for tracing parity

@@ -56,9 +56,9 @@ model_to_cost: Dict[str, Dict[str, float]] = {
     "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
     "gemini-2.0-flash-lite": {"input": 0.0075, "output": 0.30},
     "gemini-2.5-flash-lite": {"input": 0.10, "output": 0.40},
-    "gemini-2.5-flash": {"input": 0.30, "cache_read_tokens": 0.03, "output": 2.50},
-    "gemini-2.5-pro": {"input": 1.25, "cache_read_tokens": 0.125, "output": 10.0},
-    "gemini-3-pro-preview": {"input": 2.00, "cache_read_tokens": 0.20, "output": 12.0},
+    "gemini-2.5-flash": {"input": 0.30, "cache_read": 0.03, "output": 2.50},
+    "gemini-2.5-pro": {"input": 1.25, "cache_read": 0.125, "output": 10.0},
+    "gemini-3-pro-preview": {"input": 2.00, "cache_read": 0.20, "output": 12.0},
     "gemini-4-helium": {"input": 1.50, "output": 7.50, "cache_read": 0.075},
     "gemini-4-neon": {"input": 3.00, "output": 15.0, "cache_read": 0.15},
     # Anthropic Pricing: https://www.anthropic.com/pricing#anthropic-api
