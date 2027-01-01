@@ -1,6 +1,6 @@
 # LM Studio
 :::warning[Unsupported]
-Khoj does not work with LM Studio anymore. Khoj leverages [json mode](https://platform.openai.com/docs/guides/structured-outputs#json-mode) extensively but LMStudio's API seems to have dropped support for json mode. [1](https://x.com/lmstudio/status/1770135858709975547), [2](https://lmstudio.ai/docs/api/structured-output)
+Khoj does not work with LM Studio anymore. Khoj leverages [json mode](https://platform.openai.com/docs/guides/structured-outputs#json-mode) extensively but LMStudio's API seems to have dropped support for json mode. [1](https://x.com/lmstudio/status/1770135858709975547), [2](https://lmstudio.ai/docs/app/api/structured-output)
 :::
 
 :::info
@@ -13,7 +13,7 @@ Khoj natively supports local LLMs [available on HuggingFace in GGUF format](http
 
 [LM Studio](https://lmstudio.ai/) is a desktop app to chat with open-source LLMs on your local machine. LM Studio provides a neat interface for folks comfortable with a GUI.
 
-LM Studio can expose an [OpenAI API compatible server](https://lmstudio.ai/docs/local-server). This makes it possible to turn chat models from LM Studio into your personal AI agents with Khoj.
+LM Studio can expose an [OpenAI API compatible server](https://lmstudio.ai/docs/developer/core/server). This makes it possible to turn chat models from LM Studio into your personal AI agents with Khoj.
 
 ## Setup
 1. Install [LM Studio](https://lmstudio.ai/) and download your preferred Chat Model
